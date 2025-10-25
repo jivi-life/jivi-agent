@@ -1,0 +1,12 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-Bus Object Introspection 1.0//EN"
+                      "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+    <interface name="com.jivi.NLUAgent.Signal">
+        <!-- 추후 시그널 추가 시 여기에 정의 -->
+        <!-- 예시:
+        <signal name="AnalysisCompleted">
+            <arg name="analysisResult" type="s"/>
+        </signal>
+        -->
+    </interface>
+</node>

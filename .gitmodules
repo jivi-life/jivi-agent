@@ -1,0 +1,3 @@
+[submodule "src/common"]
+	path = src/common
+	url = https://gitlab.jivi-life.com/jibi/shared-core.git
