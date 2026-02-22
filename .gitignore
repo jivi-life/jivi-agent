@@ -1,2 +1,12 @@
+# Build
 build/
+compile_commands.json
+
+# Editor
 .vscode/
+.cursor/
+
+# Python
+**/__pycache__/
+*.pyc
+*.pyo
