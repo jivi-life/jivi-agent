@@ -1,2 +1,5 @@
 build/
 .vscode/
+*.code-workspace
+__pycache__/
+*.pyc
