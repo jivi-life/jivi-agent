@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(PkgConfig REQUIRED)
 find_package(sdbus-c++ REQUIRED)
 
-set(JIVI_INCLUDE_DIR "/opt/jivi-test" CACHE PATH "jivi include directory")
+set(JIVI_INCLUDE_DIR "/opt/jivi" CACHE PATH "jivi include directory")
 set(JIVI_LIB_DIR "${JIVI_INCLUDE_DIR}/lib" CACHE PATH "jivi lib directory")
 if(NOT EXISTS "${JIVI_INCLUDE_DIR}/include")
     message(WARNING "jivi include dir not found at ${JIVI_INCLUDE_DIR}/include")
