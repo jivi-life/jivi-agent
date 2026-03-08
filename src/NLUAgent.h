@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 #include "util/log.h"
-#include "dbus_defs.h"
 #include "result_code.h"
 #include "DeviceManagerClient.h"
 #include "client/devicemanager/dm_types.h"
