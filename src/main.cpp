@@ -1,8 +1,8 @@
 #include <memory>
 #include <signal.h>
 #include <csignal>
-#include "shared_core/common/util/log.h"
-#include "dbus/NLUAgentService.h"
+#include "util/log.h"
+#include "NLUAgentService.h"
 
 static std::unique_ptr<com::jivi::NLUAgentService> g_nlu_service;
 

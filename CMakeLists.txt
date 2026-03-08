@@ -4,39 +4,32 @@ project(NLUAgent)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(PkgConfig REQUIRED)
-find_package(sdbus-c++ REQUIRED)
+# shared-core 설치 경로 (기본: /opt/jivi)
+set(JIVI_PREFIX "/opt/jivi" CACHE PATH "Prefix for Jivi-installed dependencies")
+list(APPEND CMAKE_PREFIX_PATH "${JIVI_PREFIX}")
 
-set(JIVI_INCLUDE_DIR "/opt/jivi-test" CACHE PATH "jivi include directory")
-set(JIVI_LIB_DIR "${JIVI_INCLUDE_DIR}/lib" CACHE PATH "jivi lib directory")
-if(NOT EXISTS "${JIVI_INCLUDE_DIR}/include")
-    message(WARNING "jivi include dir not found at ${JIVI_INCLUDE_DIR}/include")
-endif()
+find_package(shared_core CONFIG REQUIRED)
 
 set(SOURCES
     src/main.cpp
     src/NLUAgent.cpp
-    src/dbus/NLUAgentService.cpp
+    src/NLUAgentService.cpp
 )
 
 set(HEADERS
     src/NLUAgent.h
-    src/dbus/NLUAgentService.h
+    src/NLUAgentService.h
 )
 
 add_executable(nlu-agent ${SOURCES} ${HEADERS})
 
 target_include_directories(nlu-agent PRIVATE
     ${CMAKE_SOURCE_DIR}/src
-    ${JIVI_INCLUDE_DIR}/include
-    ${JIVI_INCLUDE_DIR}/include/shared_core/common
 )
 
-target_link_directories(nlu-agent PRIVATE ${JIVI_LIB_DIR})
 target_link_libraries(nlu-agent PRIVATE
-    SDBusCpp::sdbus-c++
-    shared_core_client_stt
-    shared_core_client_devicemanager
+    shared_core::shared_core_client_devicemanager
+    shared_core::shared_core_client_stt
 )
 
 set_target_properties(nlu-agent PROPERTIES
@@ -44,3 +37,21 @@ set_target_properties(nlu-agent PROPERTIES
 )
 
 install(TARGETS nlu-agent DESTINATION bin)
+
+# ── 테스트 바이너리 ────────────────────────────────────────────────────────────
+add_executable(test-nlu
+    test/test_nlu.cpp
+    src/NLUAgent.cpp
+)
+
+target_include_directories(test-nlu PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+)
+
+target_link_libraries(test-nlu PRIVATE
+    shared_core::shared_core_client_devicemanager
+)
+
+set_target_properties(test-nlu PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+)

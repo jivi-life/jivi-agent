@@ -1,8 +1,8 @@
 #pragma once
 
 #include <memory>
-#include "shared_core/client/devicemanager/DeviceManagerClient.h"
-#include "shared_core/client/stt/STTClient.h"
+#include "DeviceManagerClient.h"
+#include "STTClient.h"
 #include "NLUAgent.h"
 
 namespace com {

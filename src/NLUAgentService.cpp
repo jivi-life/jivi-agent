@@ -1,5 +1,5 @@
-#include "dbus/NLUAgentService.h"
-#include "shared_core/common/util/log.h"
+#include "NLUAgentService.h"
+#include "util/log.h"
 
 namespace com {
 namespace jivi {

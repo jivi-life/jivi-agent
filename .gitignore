@@ -5,6 +5,7 @@ compile_commands.json
 # Editor
 .vscode/
 .cursor/
+.cache/
 
 # Python
 **/__pycache__/

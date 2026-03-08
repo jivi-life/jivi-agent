@@ -2,7 +2,7 @@
 
 > 이 파일은 작업 진행 상황을 세션 간에 유지하기 위한 WBS/TODO 관리 파일입니다.
 > 작업 완료 시 `[x]`, 진행 중이면 `[~]`, 미시작이면 `[ ]`로 표시합니다.
-> 마지막 업데이트: 2026-02-21 (세션 4 - NLUAgent.cpp/h 코드 정비 및 검수 완료)
+> 마지막 업데이트: 2026-03-08 (세션 6 - end-to-end 테스트, test-nlu 대화형 커맨드 추가)
 
 ---
 
@@ -52,7 +52,16 @@ shared-core/
 ### shared-core 수정이 필요한 경우
 - `dm_types.h`의 구조체 필드 추가/변경 필요 시
 - 새로운 D-Bus 메서드/시그널 클라이언트 래퍼 추가 필요 시
-- 빌드 후 `/opt/jivi-test`에 재설치 필요
+- 빌드 후 `/opt/jivi`에 재설치 필요
+
+### [중요] shared-core API 변경 이력 (세션마다 확인)
+
+| 변경 시점 | 내용 |
+|-----------|------|
+| ~세션4 이전 | 설치 경로 `/opt/jivi-test`, 수동 `target_link_libraries`, `dbus::ResultCode` |
+| 세션5 (2026-03-07) | 설치 경로 **`/opt/jivi`**, `find_package(shared_core CONFIG REQUIRED)` + `shared_core::client_*` 타깃 방식으로 전환, `dbus_defs.h` 삭제 → **`result_code.h` (`core::ResultCode`)** 사용 |
+
+> **세션 시작 시 반드시**: `cd ~/gits/shared-core && git log --oneline -5` 로 최신 커밋 확인 후 작업할 것.
 
 ---
 
@@ -143,25 +152,27 @@ struct ExposeInfo {
 
 ## 1. NLU 분석 엔진 연동
 
-- [ ] NLU 엔진 방식 결정 (로컬 룰 기반 / 외부 API / 경량 ML 모델)
-- [ ] `AnalyzeText()` 구현 (`src/NLUAgent.cpp`)
-  - 현재: TODO 플레이스홀더
-  - 입력: 발화 텍스트
-  - 출력: intent, entity (구조체 설계 필요)
-- [ ] 한국어 처리 고려 (형태소 분석 등)
-- [ ] `NLUResult` 구조체 정의 (intent + entity 목록)
+- [x] NLU 엔진 방식 결정 → 룰 기반으로 확정 (ML 모델 연동은 후순위)
+- [x] `AnalyzeText()` 구현 (`src/NLUAgent.cpp`)
+  - 키워드 테이블 기반 intent 탐지, 키워드 제거 후 나머지 → deviceName 추출
+- [x] 한국어/영어 키워드 매칭 (`켜줘`, `꺼`, `on`, `off`, `토글` 등)
+- [x] `NLUResult` 구조체 정의 (`NLUIntent`, `NLUEntity`, `confidence`)
+- [ ] 형태소 분석 기반 고도화 (현재는 단순 substring 매칭)
 
 ---
 
 ## 2. 기기 제어 액션 실행
 
-> **다음 작업**: intent → expose 매핑 → `EndpointClient::SetState()` 호출
+- [x] `NLUResult` → 제어 대상 expose 매핑 로직 구현
+  - intent=`TURN_ON/OFF/TOGGLE` → `state` binary expose → `SetState({"state": "ON/OFF/TOGGLE"})`
+- [x] `ExecuteAction()` 구현 (`src/NLUAgent.cpp`)
+  - `GetDevices()` → `FindDeviceByName()` → `_global` endpoint → expose access 확인 → `SetState()` 호출
+- [x] `SetState` 결과 코드(`core::ResultCode`) 처리
+- [x] end-to-end 테스트 완료 (실기기 Smart Plug, 2026-03-08)
+  - 기기명 없는 발화(`"켜줘"`, `"꺼"`)는 단일 기기 폴백으로 정상 동작 (SUCCESS)
+  - 기기명 있는 발화(`"플러그 켜줘"`)는 DeviceInfo.name이 hex ID여서 매칭 실패 → **기기 이름 등록 필요**
 
-- [ ] `NLUResult` → 제어 대상 expose 매핑 로직 설계
-  - 예: intent=`TURN_ON`, entity=`{device: "myPlug"}` → `state` binary expose → `SetState({"state": "ON"})`
-- [ ] `ExecuteAction()` 구현 (`src/NLUAgent.cpp`)
-  - `_dmClient->GetDevice(deviceId)->GetEndpoint(epId)->SetState(stateMap)` 호출
-- [ ] `SetState` 결과 코드(`dm_client::ResultCode`) 처리
+> **알려진 이슈**: DeviceManager에 등록된 기기의 `name` 필드가 hex MAC 주소(`0x70b3d52b6005b65d`)로 설정되어 있어 발화의 기기명과 매칭 불가. `test-nlu`의 `r` 커맨드로 friendly name 설정 후 정상 동작.
 
 ---
 
@@ -188,9 +199,15 @@ struct ExposeInfo {
 
 - [x] Python `test_parse.py` - Smart Plug 파싱 실동작 확인
 - [x] C++ 빌드 및 `ProcessUtterance` 기기 목록 출력 확인
-- [ ] `ProcessUtterance()` end-to-end 테스트 (NLU → 기기 제어)
+- [x] C++ D-Bus 클라이언트 검증 - `DumpDeviceInfo()` (2026-03-08)
+  - Device/Endpoint/Expose 전체 파싱 완료 (Smart Plug: `_config` 10개, `_global` 9개 expose)
+  - access 플래그(R/W/S) 정상 확인
+- [x] `ProcessUtterance()` end-to-end 테스트 (2026-03-08)
+  - 기기명 없는 발화: SUCCESS (단일 기기 폴백 동작)
+  - 기기명 있는 발화: NOT_FOUND (DeviceInfo.name 미설정 문제 → `r` 커맨드로 해결)
+- [x] 엣지 케이스 자동 테스트 - 빈 발화(INVALID_ARGUMENT), 미인식 명령(INVALID_ARGUMENT), 없는 기기(NOT_FOUND) 확인
 - [ ] 시그널 수신 동작 테스트
-- [ ] 엣지 케이스 (빈 발화, 미인식 명령, 기기 없음 등)
+- [ ] `r` 커맨드로 기기 이름 설정 후 기기명 포함 발화 end-to-end 재검증
 
 ---
 
@@ -198,18 +215,32 @@ struct ExposeInfo {
 
 > 세션 시작 시 이 섹션을 먼저 확인하세요.
 
-**현재 다음 작업**: `2. 기기 제어 액션 실행`
-- `NLUResult` 구조체 설계 (intent + entity)
-- `AnalyzeText()` → `ExecuteAction()` 구현
-- `EndpointClient::SetState(StateMap)` 호출로 실제 기기 제어
+**현재 다음 작업**: 기기 이름 설정 후 재검증 → `3. D-Bus 시그널 핸들러 구현`
+1. `test-nlu` 실행 → `r` 커맨드로 기기에 friendly name(예: `"플러그"`) 설정
+2. `"플러그 켜줘"` 발화 → SUCCESS 확인
+3. 이후 `3. D-Bus 시그널 핸들러` 작업 시작
 - 브랜치: `feature/parsingExpose`
+
+**세션 6 종료 시점 요약 (2026-03-08)**
+- `test/test_nlu.cpp`: 대화형 모드에 커맨드 추가
+  - `r` / `rename`: `DeviceManagerClient::SetDeviceName()` 호출로 기기 이름 변경
+  - `i` / `info`: `GetDevices()` → `GetEndpoints()` → `GetInfo()` 전체 출력
+- `#include "DeviceClient.h"`, `"EndpointClient.h"` 추가
+- 실기기 테스트 결과: 기기명 없는 발화 SUCCESS, 기기명 있는 발화 NOT_FOUND (DeviceInfo.name = hex ID)
+- 원인 파악: DeviceManager에 friendly name 미설정 → `r` 커맨드로 해결 가능
+
+**세션 5 종료 시점 요약 (2026-03-07)**
+- `NLUAgent.h`: `NLUIntent` enum, `NLUEntity`, `NLUResult` 구조체 추가
+- `NLUAgent.cpp`: `AnalyzeText()` 룰 기반 한국어/영어 키워드 매칭 구현
+- `NLUAgent.cpp`: `ExecuteAction()` 기기 조회 → endpoint → expose → `SetState()` 전체 파이프라인 구현
+- `CMakeLists.txt`: `/opt/jivi-test` → `/opt/jivi`, `find_package(shared_core CONFIG REQUIRED)` 방식으로 전환
+- `dbus_defs.h` → `result_code.h` (`core::ResultCode`) 로 교체
 
 **세션 4 종료 시점 요약 (2026-02-21)**
 - `NLUAgent.h`: 생성자 매개변수, 멤버 변수명, 기본값 초기화, 함수 목록 검수 완료
 - `NLUAgent.cpp`: 원본 구조 복원 + `DeviceManagerClient` 기반으로 재작성, 함수별 주석 추가
 - `GetDeviceIdPathList()`: 실제 D-Bus API(`GetDeviceIdPathList`) 기준으로 정정 (name → path)
 - `.gitignore` 정비
-- 다음 세션: `NLUResult` 구조체 설계 → `ExecuteAction()` 구현
 
 ---
 
@@ -218,5 +249,6 @@ struct ExposeInfo {
 - 빌드: `./scripts/build.sh [Debug|Release]`
 - 테스트 (Python): `./python/test_parse.py`
 - 테스트 (C++): `./scripts/test_run.sh`
-- shared-core 설치 경로: `/opt/jivi-test`
+- shared-core 설치 경로: `/opt/jivi` (구: `/opt/jivi-test`)
 - DBus 서비스명: `com.jivi.NLUAgent` / `com.jivi.DeviceManager`
+- shared-core 브랜치: `main` (항상 최신 커밋 확인)

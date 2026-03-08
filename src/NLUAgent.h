@@ -1,11 +1,39 @@
 #pragma once
 
-#include <string>
-#include <memory>
 #include <map>
-#include "shared_core/common/util/log.h"
-#include "shared_core/common/dbus_defs.h"
-#include "shared_core/client/devicemanager/DeviceManagerClient.h"
+#include <memory>
+#include <optional>
+#include <string>
+#include "util/log.h"
+#include "dbus_defs.h"
+#include "result_code.h"
+#include "DeviceManagerClient.h"
+#include "client/devicemanager/dm_types.h"
+
+// ─── NLU 분석 결과 타입 ───────────────────────────────────────────────────────
+
+enum class NLUIntent {
+    UNKNOWN,
+    TURN_ON,     // 켜기
+    TURN_OFF,    // 끄기
+    TURN_TOGGLE, // 토글
+    SET_VALUE,   // 값 설정 (e.g., countdown 30분)
+    QUERY_STATE, // 상태 조회
+};
+
+struct NLUEntity {
+    std::string deviceName;                       // 발화에서 추출한 기기 이름 후보
+    std::string property = "state";               // 제어 대상 expose property (기본: state)
+    std::optional<dm_client::StateValue> value;   // SET_VALUE 시 설정 값
+};
+
+struct NLUResult {
+    NLUIntent intent  = NLUIntent::UNKNOWN;
+    NLUEntity entity;
+    float confidence  = 0.0f;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 class NLUAgent
 {
@@ -16,23 +44,24 @@ public:
     bool Initialize();
     void Shutdown();
 
-    // DBus 메서드 핸들러
+    // D-Bus 메서드 핸들러
     int32_t ProcessUtterance(const std::string& text);
 
 private:
     bool _initialized = false;
     dm_client::DeviceManagerClient* _deviceManagerClient = nullptr;
 
-    // TODO: NLU 분석 엔진 초기화 및 설정
     void InitializeNLUEngine();
+    void DumpDeviceInfo();  // 기기/endpoint/expose 전체 출력 (검증용)
 
-    // TODO: 실제 NLU 분석 로직
-    int32_t AnalyzeText(const std::string& text);
+    // 발화 텍스트 → NLUResult (룰 기반 intent/entity 추출)
+    NLUResult AnalyzeText(const std::string& text);
 
-    // DeviceManager 메서드 호출
-    int32_t CallDeviceManagerMethod(const std::string& method, const std::string& parameters);
-    std::map<std::string, std::string> GetDeviceIdPathList();
+    // NLUResult → 기기 제어 (DeviceManager SetState 호출)
+    int32_t ExecuteAction(const NLUResult& nluResult);
 
-    // TODO: 분석 결과에 따른 적절한 액션 수행
-    int32_t ExecuteAction(const std::string& intent, const std::string& entities);
+    // 기기 이름 후보로 DeviceClient 조회 (부분 일치)
+    std::shared_ptr<dm_client::DeviceClient> FindDeviceByName(
+        const std::map<std::string, std::shared_ptr<dm_client::DeviceClient>>& devices,
+        const std::string& nameQuery);
 };
