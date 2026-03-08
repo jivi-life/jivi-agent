@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 #include "util/log.h"
 #include "dbus_defs.h"
 #include "result_code.h"
@@ -45,7 +46,7 @@ public:
     void Shutdown();
 
     // D-Bus 메서드 핸들러
-    int32_t ProcessUtterance(const std::string& text);
+    int32_t ProcessSTT(const std::string& text);
 
 private:
     bool _initialized = false;
@@ -60,8 +61,11 @@ private:
     // NLUResult → 기기 제어 (DeviceManager SetState 호출)
     int32_t ExecuteAction(const NLUResult& nluResult);
 
-    // 기기 이름 후보로 DeviceClient 조회 (부분 일치)
-    std::shared_ptr<dm_client::DeviceClient> FindDeviceByName(
+    // 기기 이름 후보로 DeviceClient 목록 조회 (부분 일치, 복수 반환)
+    // - 반환값 0개 : NOT_FOUND
+    // - 반환값 1개 : 정상 매칭
+    // - 반환값 2개+: AMBIGUOUS (발화에서 기기를 특정할 수 없음)
+    std::vector<std::shared_ptr<dm_client::DeviceClient>> FindDevicesByName(
         const std::map<std::string, std::shared_ptr<dm_client::DeviceClient>>& devices,
         const std::string& nameQuery);
 };

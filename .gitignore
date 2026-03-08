@@ -6,6 +6,7 @@ compile_commands.json
 .vscode/
 .cursor/
 .cache/
+.clangd
 
 # Python
 **/__pycache__/

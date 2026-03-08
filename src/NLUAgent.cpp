@@ -11,26 +11,25 @@
 
 namespace {
 
+// ASCII 범위만 소문자 변환 (한국어 UTF-8 바이트는 그대로 통과)
 std::string ToLower(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return std::tolower(c); });
     return s;
 }
 
-// str에서 token 제거 후 양쪽 공백 trim
+// str에서 token을 제거하고 앞뒤 공백 trim
+// 예: RemoveToken("플러그 켜줘", "켜줘") → "플러그"
 std::string RemoveToken(std::string str, const std::string& token) {
     auto pos = str.find(token);
-    if (pos != std::string::npos) {
-        str.erase(pos, token.size());
-    }
-    // trim leading/trailing spaces
+    if (pos != std::string::npos) str.erase(pos, token.size());
     auto start = str.find_first_not_of(" \t");
     auto end   = str.find_last_not_of(" \t");
     if (start == std::string::npos) return "";
     return str.substr(start, end - start + 1);
 }
 
-// src에 needle이 포함되는지 대소문자 무시 검사
+// src 안에 needle이 포함되는지 대소문자 무시 검사 (ASCII only)
 bool ContainsIgnoreCase(const std::string& src, const std::string& needle) {
     if (needle.empty()) return false;
     return ToLower(src).find(ToLower(needle)) != std::string::npos;
@@ -39,45 +38,40 @@ bool ContainsIgnoreCase(const std::string& src, const std::string& needle) {
 // ─── intent 키워드 테이블 ─────────────────────────────────────────────────────
 
 struct IntentKeyword {
-    NLUIntent intent;
-    std::string keyword;   // UTF-8
+    NLUIntent   intent;
+    std::string keyword;  // UTF-8
 };
 
-// 길이가 긴 키워드를 앞에 배치해 잘못된 부분 매칭 방지
+// 긴 키워드를 앞에 배치 → 짧은 키워드("켜")가 "켜줘" 안에서 오매칭되지 않도록
 const std::vector<IntentKeyword> kIntentKeywords = {
-    // TURN_ON
-    { NLUIntent::TURN_ON,     "켜줘"   },
-    { NLUIntent::TURN_ON,     "켜봐"   },
-    { NLUIntent::TURN_ON,     "켜라"   },
-    { NLUIntent::TURN_ON,     "켜주세요"},
+    { NLUIntent::TURN_ON,     "켜줘"    },
+    { NLUIntent::TURN_ON,     "켜봐"    },
+    { NLUIntent::TURN_ON,     "켜라"    },
+    { NLUIntent::TURN_ON,     "켜주세요" },
     { NLUIntent::TURN_ON,     "틀어줘"  },
-    { NLUIntent::TURN_ON,     "틀어"   },
-    { NLUIntent::TURN_ON,     "켜"     },
-    { NLUIntent::TURN_ON,     "on"    },
-    // TURN_OFF
-    { NLUIntent::TURN_OFF,    "꺼줘"   },
-    { NLUIntent::TURN_OFF,    "꺼봐"   },
-    { NLUIntent::TURN_OFF,    "꺼라"   },
-    { NLUIntent::TURN_OFF,    "꺼주세요"},
+    { NLUIntent::TURN_ON,     "틀어"    },
+    { NLUIntent::TURN_ON,     "켜"      },
+    { NLUIntent::TURN_ON,     "on"      },
+    { NLUIntent::TURN_OFF,    "꺼줘"    },
+    { NLUIntent::TURN_OFF,    "꺼봐"    },
+    { NLUIntent::TURN_OFF,    "꺼라"    },
+    { NLUIntent::TURN_OFF,    "꺼주세요" },
     { NLUIntent::TURN_OFF,    "꺼버려"  },
-    { NLUIntent::TURN_OFF,    "꺼"     },
-    { NLUIntent::TURN_OFF,    "off"   },
-    // TURN_TOGGLE
-    { NLUIntent::TURN_TOGGLE, "토글"   },
-    { NLUIntent::TURN_TOGGLE, "toggle"},
-    // QUERY_STATE
-    { NLUIntent::QUERY_STATE, "상태"   },
+    { NLUIntent::TURN_OFF,    "꺼"      },
+    { NLUIntent::TURN_OFF,    "off"     },
+    { NLUIntent::TURN_TOGGLE, "토글"    },
+    { NLUIntent::TURN_TOGGLE, "toggle"  },
+    { NLUIntent::QUERY_STATE, "상태"    },
     { NLUIntent::QUERY_STATE, "알려줘"  },
-    { NLUIntent::QUERY_STATE, "조회"   },
-    { NLUIntent::QUERY_STATE, "status" },
+    { NLUIntent::QUERY_STATE, "조회"    },
+    { NLUIntent::QUERY_STATE, "status"  },
 };
 
-// 발화 텍스트에서 첫 번째로 매칭되는 intent 반환
-// matched_keyword: 매칭된 키워드 (device name 추출용)
+// lowerText에서 첫 매칭 intent를 반환하고 matchedKeyword에 해당 키워드를 저장
+// matchedKeyword는 이후 발화에서 기기 이름 후보를 추출할 때 사용
 NLUIntent DetectIntent(const std::string& lowerText, std::string& matchedKeyword) {
     for (const auto& ik : kIntentKeywords) {
-        const std::string lowerKw = ToLower(ik.keyword);
-        if (lowerText.find(lowerKw) != std::string::npos) {
+        if (lowerText.find(ToLower(ik.keyword)) != std::string::npos) {
             matchedKeyword = ik.keyword;
             return ik.intent;
         }
@@ -113,7 +107,6 @@ bool NLUAgent::Initialize() {
 
     _initialized = true;
     LOG("NLUAgent initialized successfully");
-
     DumpDeviceInfo();
 
     return true;
@@ -162,20 +155,26 @@ void NLUAgent::Shutdown() {
 }
 
 // STT 결과 텍스트 수신 → NLU 분석 → 기기 제어 (D-Bus 메서드 핸들러)
-int32_t NLUAgent::ProcessUtterance(const std::string& text) {
-    LOG("Processing utterance: %s", text.c_str());
+int32_t NLUAgent::ProcessSTT(const std::string& text) {
+    // Whisper STT 출력 앞뒤 공백 제거
+    auto trimmed = text;
+    auto start = trimmed.find_first_not_of(" \t\r\n");
+    auto end   = trimmed.find_last_not_of(" \t\r\n");
+    trimmed = (start == std::string::npos) ? "" : trimmed.substr(start, end - start + 1);
+
+    LOG("Processing utterance: '%s'", trimmed.c_str());
 
     if (!_initialized) {
         ERROR("NLUAgent not initialized");
         return static_cast<int32_t>(core::ResultCode::INVALID_STATE);
     }
 
-    if (text.empty()) {
+    if (trimmed.empty()) {
         ERROR("Empty text provided");
         return static_cast<int32_t>(core::ResultCode::INVALID_ARGUMENT);
     }
 
-    NLUResult nluResult = AnalyzeText(text);
+    NLUResult nluResult = AnalyzeText(trimmed);
 
     if (nluResult.intent == NLUIntent::UNKNOWN) {
         WARN("Could not determine intent from utterance: %s", text.c_str());
@@ -199,6 +198,9 @@ NLUResult NLUAgent::AnalyzeText(const std::string& text) {
     NLUResult result;
     const std::string lowerText = ToLower(text);
 
+    // intent 탐지: 키워드 테이블에서 첫 매칭
+    // 예) "플러그 켜줘" → matchedKeyword="켜줘", intent=TURN_ON(1)
+    //     "불 꺼줘"    → matchedKeyword="꺼줘", intent=TURN_OFF(2)
     std::string matchedKeyword;
     result.intent = DetectIntent(lowerText, matchedKeyword);
 
@@ -207,9 +209,11 @@ NLUResult NLUAgent::AnalyzeText(const std::string& text) {
         return result;
     }
 
-    // 키워드를 제거한 나머지가 기기 이름 후보
+    // intent 키워드를 제거한 나머지 → 기기 이름 후보
+    // 예) "플러그 켜줘" - "켜줘" → deviceName="플러그"
+    //     "켜줘"       - "켜줘" → deviceName="" (단일 기기 폴백)
     result.entity.deviceName = RemoveToken(text, matchedKeyword);
-    result.entity.property   = "state";
+    result.entity.property   = "state";  // 현재 모든 제어는 state property 대상
     result.confidence        = 1.0f;
 
     LOG("AnalyzeText: intent=%d deviceName='%s'",
@@ -235,13 +239,29 @@ int32_t NLUAgent::ExecuteAction(const NLUResult& nluResult) {
         return static_cast<int32_t>(core::ResultCode::NOT_FOUND);
     }
 
-    // 2. 기기 이름으로 DeviceClient 탐색
-    auto deviceClient = FindDeviceByName(devices, nluResult.entity.deviceName);
-    if (!deviceClient) {
+    // 2. 발화에서 추출한 기기 이름으로 DeviceClient 탐색
+    auto matched = FindDevicesByName(devices, nluResult.entity.deviceName);
+
+    if (matched.empty()) {
         WARN("Device not found for name query: '%s'", nluResult.entity.deviceName.c_str());
         return static_cast<int32_t>(core::ResultCode::NOT_FOUND);
     }
-    LOG("Matched device: id=%s", deviceClient->GetDeviceId().c_str());
+
+    if (matched.size() > 1) {
+        WARN("Ambiguous device name '%s': %zu devices matched — please be more specific.",
+             nluResult.entity.deviceName.c_str(), matched.size());
+        for (const auto& c : matched) {
+            dm_client::DeviceInfo info = c->GetInfo();
+            WARN("  candidate: id=%s name='%s'", info.deviceId.c_str(), info.name.c_str());
+        }
+        return static_cast<int32_t>(core::ResultCode::MISSING_ARGUMENT);
+    }
+
+    auto deviceClient = matched[0];
+    {
+        dm_client::DeviceInfo info = deviceClient->GetInfo();
+        LOG("Matched device: id=%s name='%s'", info.deviceId.c_str(), info.name.c_str());
+    }
 
     // 3. Endpoint 목록 조회 (_global 우선, 없으면 첫 번째)
     auto endpoints = deviceClient->GetEndpoints();
@@ -315,30 +335,37 @@ int32_t NLUAgent::ExecuteAction(const NLUResult& nluResult) {
             return static_cast<int32_t>(core::ResultCode::INVALID_ARGUMENT);
     }
 
-    // 6. SetState 호출
-    LOG("Calling SetState: device=%s endpoint=%s property=%s",
-        deviceClient->GetDeviceId().c_str(),
-        targetEndpoint->GetEndpointId().c_str(),
-        targetProperty.c_str());
+    // 6. SetState 호출 → 기기 제어 실행
+    {
+        dm_client::DeviceInfo info = deviceClient->GetInfo();
+        LOG("SetState → device='%s' endpoint=%s property=%s value=%s",
+            info.name.c_str(),
+            targetEndpoint->GetEndpointId().c_str(),
+            targetProperty.c_str(),
+            std::get<std::string>(stateMap.at(targetProperty)).c_str());
+    }
 
     core::ResultCode rc = targetEndpoint->SetState(stateMap);
-    LOG("SetState result: %d", static_cast<int>(rc));
+    LOG("SetState result: %d (%s)", static_cast<int>(rc),
+        rc == core::ResultCode::SUCCESS ? "SUCCESS" : "FAILED");
 
     return static_cast<int32_t>(rc);
 }
 
-// 기기 이름 후보(nameQuery)로 DeviceClient 탐색 (부분 일치, 대소문자 무시)
-std::shared_ptr<dm_client::DeviceClient> NLUAgent::FindDeviceByName(
+// 기기 이름 후보(nameQuery)로 DeviceClient 목록 탐색 (부분 일치, 대소문자 무시)
+// 반환값: 매칭된 기기 목록 (0=없음 / 1=유일 / 2+=중복)
+std::vector<std::shared_ptr<dm_client::DeviceClient>> NLUAgent::FindDevicesByName(
     const std::map<std::string, std::shared_ptr<dm_client::DeviceClient>>& devices,
     const std::string& nameQuery)
 {
+    std::vector<std::shared_ptr<dm_client::DeviceClient>> result;
+
+    // 이름 미지정: 기기가 하나면 그것을 반환, 여러 개면 전부 반환 (→ AMBIGUOUS)
     if (nameQuery.empty()) {
-        // 기기 이름 미지정 시 기기가 단 하나면 그것을 반환
-        if (devices.size() == 1) {
-            return devices.begin()->second;
+        for (const auto& [id, client] : devices) {
+            result.push_back(client);
         }
-        WARN("FindDeviceByName: empty query and multiple devices (%zu)", devices.size());
-        return nullptr;
+        return result;
     }
 
     // 1차: DeviceInfo.name 부분 일치
@@ -346,16 +373,16 @@ std::shared_ptr<dm_client::DeviceClient> NLUAgent::FindDeviceByName(
         dm_client::DeviceInfo info = client->GetInfo();
         if (ContainsIgnoreCase(info.name, nameQuery) ||
             ContainsIgnoreCase(nameQuery, info.name)) {
-            return client;
+            result.push_back(client);
         }
     }
+    if (!result.empty()) return result;
 
     // 2차: deviceId 부분 일치 (ID로 직접 지정하는 경우)
     for (const auto& [id, client] : devices) {
         if (ContainsIgnoreCase(id, nameQuery)) {
-            return client;
+            result.push_back(client);
         }
     }
-
-    return nullptr;
+    return result;
 }

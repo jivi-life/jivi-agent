@@ -2,7 +2,7 @@
 
 > 이 파일은 작업 진행 상황을 세션 간에 유지하기 위한 WBS/TODO 관리 파일입니다.
 > 작업 완료 시 `[x]`, 진행 중이면 `[~]`, 미시작이면 `[ ]`로 표시합니다.
-> 마지막 업데이트: 2026-03-08 (세션 6 - end-to-end 테스트, test-nlu 대화형 커맨드 추가)
+> 마지막 업데이트: 2026-03-08 (세션 7 - 다중 기기 처리, 페어링 커맨드 추가)
 
 ---
 
@@ -70,13 +70,15 @@ shared-core/
 | 경로 | 인터페이스 | 메서드 | 반환 타입 |
 |------|-----------|--------|----------|
 | `/com/jivi/DeviceManager` | `com.jivi.DeviceManager` | `GetDeviceIdPathList()` | `a{ss}` |
-| `/com/jivi/DeviceManager/Device/{id}` | `com.jivi.DeviceManager.Device` | `GetInfo()` | `(ssssssssbbas)` |
+| `/com/jivi/DeviceManager/Device/{id}` | `com.jivi.DeviceManager.Device` | `GetInfo()` | `(ssssssssbbbbast)` |
 | `/com/jivi/DeviceManager/Device/{id}` | `com.jivi.DeviceManager.Device` | `GetEndpointIdPathList()` | `a{ss}` |
 | `/com/jivi/DeviceManager/Device/{id}/{epId}` | `com.jivi.DeviceManager.Endpoint` | `GetInfo()` | `(ssssa(ssssia{sv}))` |
 | `/com/jivi/DeviceManager/Device/{id}/{epId}` | `com.jivi.DeviceManager.Endpoint` | `GetState()` | `(ssa{sv}uy)` |
 | `/com/jivi/DeviceManager/Device/{id}/{epId}` | `com.jivi.DeviceManager.Endpoint` | `SetState(a{sv})` | `i` (ResultCode) |
+| `/com/jivi/DeviceManager/Controller/{type}` | `com.jivi.DeviceManager.Controller` | `StartPairing(i)`, `StopPairing()` | `i` (ResultCode) |
 
 > `GetInfo()` 반환은 JSON이 아닌 **native D-Bus struct**임. (세션 2~3에서 확인)
+> `DeviceInfo` 구조체 필드: 세션 7 기준 `(ssssssssbbbbast)` — `online(b)`, `locationId(t)` 포함. devicemanager도 **C++20** 으로 재빌드 필요.
 
 ---
 
@@ -166,13 +168,16 @@ struct ExposeInfo {
 - [x] `NLUResult` → 제어 대상 expose 매핑 로직 구현
   - intent=`TURN_ON/OFF/TOGGLE` → `state` binary expose → `SetState({"state": "ON/OFF/TOGGLE"})`
 - [x] `ExecuteAction()` 구현 (`src/NLUAgent.cpp`)
-  - `GetDevices()` → `FindDeviceByName()` → `_global` endpoint → expose access 확인 → `SetState()` 호출
+  - `GetDevices()` → `FindDevicesByName()` → `_global` endpoint → expose access 확인 → `SetState()` 호출
 - [x] `SetState` 결과 코드(`core::ResultCode`) 처리
 - [x] end-to-end 테스트 완료 (실기기 Smart Plug, 2026-03-08)
   - 기기명 없는 발화(`"켜줘"`, `"꺼"`)는 단일 기기 폴백으로 정상 동작 (SUCCESS)
-  - 기기명 있는 발화(`"플러그 켜줘"`)는 DeviceInfo.name이 hex ID여서 매칭 실패 → **기기 이름 등록 필요**
+  - 기기명 있는 발화(`"플러그 켜줘"`)는 `r` 커맨드로 friendly name 설정 후 정상 동작
+- [x] **다중 기기 처리** (세션 7, 2026-03-08)
+  - `FindDevicesByName()` → `vector` 반환으로 변경
+  - 0개: `NOT_FOUND`, 1개: 정상, 2개+: `MISSING_ARGUMENT(104)` + 후보 목록 로그
 
-> **알려진 이슈**: DeviceManager에 등록된 기기의 `name` 필드가 hex MAC 주소(`0x70b3d52b6005b65d`)로 설정되어 있어 발화의 기기명과 매칭 불가. `test-nlu`의 `r` 커맨드로 friendly name 설정 후 정상 동작.
+> **알려진 이슈**: DeviceManager에 등록된 기기의 `name` 필드가 hex MAC 주소로 기본 설정됨. `test-nlu`의 `r` 커맨드로 friendly name 설정 후 발화 매칭 가능.
 
 ---
 
@@ -198,16 +203,18 @@ struct ExposeInfo {
 ## 5. 테스트 및 검증
 
 - [x] Python `test_parse.py` - Smart Plug 파싱 실동작 확인
-- [x] C++ 빌드 및 `ProcessUtterance` 기기 목록 출력 확인
+- [x] C++ 빌드 및 `ProcessSTT` 기기 목록 출력 확인
 - [x] C++ D-Bus 클라이언트 검증 - `DumpDeviceInfo()` (2026-03-08)
   - Device/Endpoint/Expose 전체 파싱 완료 (Smart Plug: `_config` 10개, `_global` 9개 expose)
   - access 플래그(R/W/S) 정상 확인
-- [x] `ProcessUtterance()` end-to-end 테스트 (2026-03-08)
+- [x] `ProcessSTT()` end-to-end 테스트 (2026-03-08)
   - 기기명 없는 발화: SUCCESS (단일 기기 폴백 동작)
-  - 기기명 있는 발화: NOT_FOUND (DeviceInfo.name 미설정 문제 → `r` 커맨드로 해결)
+  - 기기명 있는 발화: `r` 커맨드로 이름 설정 후 SUCCESS 확인
 - [x] 엣지 케이스 자동 테스트 - 빈 발화(INVALID_ARGUMENT), 미인식 명령(INVALID_ARGUMENT), 없는 기기(NOT_FOUND) 확인
-- [ ] 시그널 수신 동작 테스트
-- [ ] `r` 커맨드로 기기 이름 설정 후 기기명 포함 발화 end-to-end 재검증
+- [x] 다중 기기 AMBIGUOUS 케이스 테스트 항목 추가 (자동 테스트 케이스에 반영)
+- [x] 페어링 커맨드 추가 (`p` - `ControllerClient::StartPairing/StopPairing`, 카운트다운 시그널 수신)
+- [ ] 시그널 수신 동작 테스트 (StateNotify, DeviceAdded/Removed)
+- [ ] 다중 기기 환경에서 AMBIGUOUS 케이스 실기기 검증
 
 ---
 
@@ -215,19 +222,24 @@ struct ExposeInfo {
 
 > 세션 시작 시 이 섹션을 먼저 확인하세요.
 
-**현재 다음 작업**: 기기 이름 설정 후 재검증 → `3. D-Bus 시그널 핸들러 구현`
-1. `test-nlu` 실행 → `r` 커맨드로 기기에 friendly name(예: `"플러그"`) 설정
-2. `"플러그 켜줘"` 발화 → SUCCESS 확인
-3. 이후 `3. D-Bus 시그널 핸들러` 작업 시작
+**현재 다음 작업**: `3. D-Bus 시그널 핸들러 구현`
+- `DeviceManagerClient::SetOnDeviceAdded/Removed()` 콜백 등록
+- `EndpointClient::SetOnStateNotify()` 상태 변경 수신
 - 브랜치: `feature/parsingExpose`
 
+**세션 7 종료 시점 요약 (2026-03-08)**
+- `src/NLUAgent.cpp`: `FindDeviceByName()` → `FindDevicesByName()` (vector 반환)
+  - 0개: NOT_FOUND / 1개: 정상 / 2개+: MISSING_ARGUMENT(104) + 후보 로그
+- `test/test_nlu.cpp`: 페어링 커맨드 추가
+  - `p` / `pairing`: `GetZigbeeController()` → `StartPairing(timeSec)`, 카운트다운 시그널 출력, Enter로 `StopPairing()`
+  - `#include "ControllerClient.h"`, `<atomic>` 추가
+- `CMakeLists.txt`: `CMAKE_CXX_STANDARD 17` → `20` 수정 (shared-core/sdbus-c++ C++20 요구)
+- `README.md`: 전체 현행화 (`run.sh` 반영, 커맨드 표, 다중 기기 처리 내용 추가)
+- `devicemanager`: `find_package(sdbus-c++)` + C++20으로 재빌드하여 `DeviceInfo` struct 불일치 해결
+
 **세션 6 종료 시점 요약 (2026-03-08)**
-- `test/test_nlu.cpp`: 대화형 모드에 커맨드 추가
-  - `r` / `rename`: `DeviceManagerClient::SetDeviceName()` 호출로 기기 이름 변경
-  - `i` / `info`: `GetDevices()` → `GetEndpoints()` → `GetInfo()` 전체 출력
-- `#include "DeviceClient.h"`, `"EndpointClient.h"` 추가
-- 실기기 테스트 결과: 기기명 없는 발화 SUCCESS, 기기명 있는 발화 NOT_FOUND (DeviceInfo.name = hex ID)
-- 원인 파악: DeviceManager에 friendly name 미설정 → `r` 커맨드로 해결 가능
+- `test/test_nlu.cpp`: 대화형 모드 커맨드 추가 (`r` / `i`)
+- 실기기 테스트: 기기명 없는 발화 SUCCESS, 기기명 있는 발화 NOT_FOUND → friendly name 설정 필요 확인
 
 **세션 5 종료 시점 요약 (2026-03-07)**
 - `NLUAgent.h`: `NLUIntent` enum, `NLUEntity`, `NLUResult` 구조체 추가
@@ -246,9 +258,11 @@ struct ExposeInfo {
 
 ## 참고
 
-- 빌드: `./scripts/build.sh [Debug|Release]`
+- 빌드: `./scripts/build.sh`
+- 서비스 실행: `./scripts/run.sh`
+- 테스트 실행: `./scripts/run.sh test`
 - 테스트 (Python): `./python/test_parse.py`
-- 테스트 (C++): `./scripts/test_run.sh`
 - shared-core 설치 경로: `/opt/jivi` (구: `/opt/jivi-test`)
 - DBus 서비스명: `com.jivi.NLUAgent` / `com.jivi.DeviceManager`
 - shared-core 브랜치: `main` (항상 최신 커밋 확인)
+- C++ 표준: **C++20** (shared-core sdbus-c++ 요구사항)
