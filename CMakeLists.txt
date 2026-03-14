@@ -1,57 +1,59 @@
 cmake_minimum_required(VERSION 3.16)
-project(NLUAgent)
+project(JiviAgent)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# shared-core 설치 경로 (기본: /opt/jivi)
+# jivi-core 설치 경로 (기본: /opt/jivi)
 set(JIVI_PREFIX "/opt/jivi" CACHE PATH "Prefix for Jivi-installed dependencies")
 list(APPEND CMAKE_PREFIX_PATH "${JIVI_PREFIX}")
 
-find_package(shared_core CONFIG REQUIRED)
+find_package(jivi_core CONFIG REQUIRED)
 
 set(SOURCES
     src/main.cpp
-    src/NLUAgent.cpp
-    src/NLUAgentService.cpp
+    src/JiviAgent.cpp
+    src/JiviAgentService.cpp
 )
 
 set(HEADERS
-    src/NLUAgent.h
-    src/NLUAgentService.h
+    src/JiviAgent.h
+    src/JiviAgentService.h
 )
 
-add_executable(nlu-agent ${SOURCES} ${HEADERS})
+add_executable(jivi-agent ${SOURCES} ${HEADERS})
 
-target_include_directories(nlu-agent PRIVATE
+target_include_directories(jivi-agent PRIVATE
     ${CMAKE_SOURCE_DIR}/src
+    ${JIVI_PREFIX}/include
 )
 
-target_link_libraries(nlu-agent PRIVATE
-    shared_core::shared_core_client_devicemanager
-    shared_core::shared_core_client_stt
+target_link_libraries(jivi-agent PRIVATE
+    jivi_core::jivi_core_client_devicemanager
+    jivi_core::jivi_core_client_voiceinputservice
 )
 
-set_target_properties(nlu-agent PROPERTIES
+set_target_properties(jivi-agent PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
 )
 
-install(TARGETS nlu-agent DESTINATION bin)
+install(TARGETS jivi-agent DESTINATION bin)
 
 # ── 테스트 바이너리 ────────────────────────────────────────────────────────────
-add_executable(test-nlu
+add_executable(test-jivi-agent
     test/test_nlu.cpp
-    src/NLUAgent.cpp
+    src/JiviAgent.cpp
 )
 
-target_include_directories(test-nlu PRIVATE
+target_include_directories(test-jivi-agent PRIVATE
     ${CMAKE_SOURCE_DIR}/src
+    ${JIVI_PREFIX}/include
 )
 
-target_link_libraries(test-nlu PRIVATE
-    shared_core::shared_core_client_devicemanager
+target_link_libraries(test-jivi-agent PRIVATE
+    jivi_core::jivi_core_client_devicemanager
 )
 
-set_target_properties(test-nlu PROPERTIES
+set_target_properties(test-jivi-agent PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
 )

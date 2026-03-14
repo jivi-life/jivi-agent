@@ -1,4 +1,4 @@
-# NLU-Agent 개선 작업 TODO
+# Jivi-Agent 개선 작업 TODO
 
 > 이 파일은 작업 진행 상황을 세션 간에 유지하기 위한 WBS/TODO 관리 파일입니다.
 > 작업 완료 시 `[x]`, 진행 중이면 `[~]`, 미시작이면 `[ ]`로 표시합니다.
@@ -13,7 +13,7 @@
 ## 전체 구조 요약
 
 ```
-NLU-Agent 개선
+Jivi-Agent 개선
 ├── 0. 기기 정보 파싱 인프라 [완료 - Python 검증 / C++ 구조 전환 완료]
 ├── 1. NLU 분석 엔진 연동
 ├── 2. 기기 제어 액션 실행
@@ -26,18 +26,18 @@ NLU-Agent 개선
 
 ## [필수 선행 지식] 관련 레포 구조
 
-> 세션 시작 시 반드시 확인. nlu-agent는 아래 레포에 의존합니다.
+> 세션 시작 시 반드시 확인. jivi-agent는 아래 레포에 의존합니다.
 
 | 레포 | 경로 | 역할 |
 |------|------|------|
-| `shared-core` | `~/gits/shared-core` | 공통 D-Bus 클라이언트 라이브러리 |
+| `jivi-core` | `~/gits/jivi-core` | 공통 D-Bus 클라이언트 라이브러리 |
 | `devicemanager` | `~/gits/devicemanager` | 기기 제어 D-Bus 서비스 (실행 중이어야 함) |
-| `nlu-agent` | `~/gits/nlu-agent` | 본 프로젝트 |
+| `jivi-agent` | `~/gits/jivi-agent` | 본 프로젝트 |
 
-### shared-core 주요 파일
+### jivi-core 주요 파일
 
 ```
-shared-core/
+jivi-core/
 ├── common/
 │   ├── dbus_defs.h                   dbus::ResultCode 공통 에러코드
 │   ├── util/log.h                    LOG / WARN / ERROR 매크로
@@ -49,19 +49,19 @@ shared-core/
     └── EndpointClient.h/cpp          GetInfo(), GetState(), SetState(StateMap), 시그널 콜백
 ```
 
-### shared-core 수정이 필요한 경우
+### jivi-core 수정이 필요한 경우
 - `dm_types.h`의 구조체 필드 추가/변경 필요 시
 - 새로운 D-Bus 메서드/시그널 클라이언트 래퍼 추가 필요 시
 - 빌드 후 `/opt/jivi`에 재설치 필요
 
-### [중요] shared-core API 변경 이력 (세션마다 확인)
+### [중요] jivi-core API 변경 이력 (세션마다 확인)
 
 | 변경 시점 | 내용 |
 |-----------|------|
 | ~세션4 이전 | 설치 경로 `/opt/jivi-test`, 수동 `target_link_libraries`, `dbus::ResultCode` |
-| 세션5 (2026-03-07) | 설치 경로 **`/opt/jivi`**, `find_package(shared_core CONFIG REQUIRED)` + `shared_core::client_*` 타깃 방식으로 전환, `dbus_defs.h` 삭제 → **`result_code.h` (`core::ResultCode`)** 사용 |
+| 세션5 (2026-03-07) | 설치 경로 **`/opt/jivi`**, `find_package(jivi_core CONFIG REQUIRED)` + `jivi_core::client_*` 타깃 방식으로 전환, `dbus_defs.h` 삭제 → **`result_code.h` (`core::ResultCode`)** 사용 |
 
-> **세션 시작 시 반드시**: `cd ~/gits/shared-core && git log --oneline -5` 로 최신 커밋 확인 후 작업할 것.
+> **세션 시작 시 반드시**: `cd ~/gits/jivi-core && git log --oneline -5` 로 최신 커밋 확인 후 작업할 것.
 
 ---
 
@@ -138,11 +138,11 @@ struct ExposeInfo {
 
 ### C++ 전환 (완료)
 
-- [x] `NLUAgent` 생성자를 `dm_client::DeviceManagerClient*` 매개변수로 변경
-- [x] `NLUAgentService`에서 `DeviceManagerClient` 연결 후 `NLUAgent`에 주입
+- [x] `JiviAgent` 생성자를 `dm_client::DeviceManagerClient*` 매개변수로 변경
+- [x] `JiviAgentService`에서 `DeviceManagerClient` 연결 후 `JiviAgent`에 주입
 - [x] 구 `DBusClient` (GLib 기반) 의존성 제거
 - [x] `GetDeviceIdPathList()` 구현 - `GetDevices()` → `GetObjectPath()` (deviceId → D-Bus 경로)
-- [x] `NLUAgent.h/cpp` 코드 정비 - 함수 구조/주석/변수명 검수 완료
+- [x] `JiviAgent.h/cpp` 코드 정비 - 함수 구조/주석/변수명 검수 완료
 - [x] `.gitignore` 정비 - `__pycache__`, `*.pyc`, `compile_commands.json` 추가
 
 ### 후순위
@@ -155,7 +155,7 @@ struct ExposeInfo {
 ## 1. NLU 분석 엔진 연동
 
 - [x] NLU 엔진 방식 결정 → 룰 기반으로 확정 (ML 모델 연동은 후순위)
-- [x] `AnalyzeText()` 구현 (`src/NLUAgent.cpp`)
+- [x] `AnalyzeText()` 구현 (`src/JiviAgent.cpp`)
   - 키워드 테이블 기반 intent 탐지, 키워드 제거 후 나머지 → deviceName 추출
 - [x] 한국어/영어 키워드 매칭 (`켜줘`, `꺼`, `on`, `off`, `토글` 등)
 - [x] `NLUResult` 구조체 정의 (`NLUIntent`, `NLUEntity`, `confidence`)
@@ -167,7 +167,7 @@ struct ExposeInfo {
 
 - [x] `NLUResult` → 제어 대상 expose 매핑 로직 구현
   - intent=`TURN_ON/OFF/TOGGLE` → `state` binary expose → `SetState({"state": "ON/OFF/TOGGLE"})`
-- [x] `ExecuteAction()` 구현 (`src/NLUAgent.cpp`)
+- [x] `ExecuteAction()` 구현 (`src/JiviAgent.cpp`)
   - `GetDevices()` → `FindDevicesByName()` → `_global` endpoint → expose access 확인 → `SetState()` 호출
 - [x] `SetState` 결과 코드(`core::ResultCode`) 처리
 - [x] end-to-end 테스트 완료 (실기기 Smart Plug, 2026-03-08)
@@ -177,7 +177,7 @@ struct ExposeInfo {
   - `FindDevicesByName()` → `vector` 반환으로 변경
   - 0개: `NOT_FOUND`, 1개: 정상, 2개+: `MISSING_ARGUMENT(104)` + 후보 목록 로그
 
-> **알려진 이슈**: DeviceManager에 등록된 기기의 `name` 필드가 hex MAC 주소로 기본 설정됨. `test-nlu`의 `r` 커맨드로 friendly name 설정 후 발화 매칭 가능.
+> **알려진 이슈**: DeviceManager에 등록된 기기의 `name` 필드가 hex MAC 주소로 기본 설정됨. `test-jivi-agent`의 `r` 커맨드로 friendly name 설정 후 발화 매칭 가능.
 
 ---
 
@@ -189,7 +189,7 @@ struct ExposeInfo {
 - [ ] `DeviceManagerClient::SetOnDeviceRemoved()` 콜백 등록
 - [ ] `EndpointClient::SetOnStateChanged()` - 상태 변경 시 처리
 - [ ] `EndpointClient::SetOnStateNotify()` - 주기적 상태 알림 처리
-- [ ] NLUAgent 시그널 발신 (UtteranceProcessed, ActionExecuted 등) - 설계 필요
+- [ ] JiviAgent 시그널 발신 (UtteranceProcessed, ActionExecuted 등) - 설계 필요
 
 ---
 
@@ -228,12 +228,12 @@ struct ExposeInfo {
 - 브랜치: `feature/parsingExpose`
 
 **세션 7 종료 시점 요약 (2026-03-08)**
-- `src/NLUAgent.cpp`: `FindDeviceByName()` → `FindDevicesByName()` (vector 반환)
+- `src/JiviAgent.cpp`: `FindDeviceByName()` → `FindDevicesByName()` (vector 반환)
   - 0개: NOT_FOUND / 1개: 정상 / 2개+: MISSING_ARGUMENT(104) + 후보 로그
 - `test/test_nlu.cpp`: 페어링 커맨드 추가
   - `p` / `pairing`: `GetZigbeeController()` → `StartPairing(timeSec)`, 카운트다운 시그널 출력, Enter로 `StopPairing()`
   - `#include "ControllerClient.h"`, `<atomic>` 추가
-- `CMakeLists.txt`: `CMAKE_CXX_STANDARD 17` → `20` 수정 (shared-core/sdbus-c++ C++20 요구)
+- `CMakeLists.txt`: `CMAKE_CXX_STANDARD 17` → `20` 수정 (jivi-core/sdbus-c++ C++20 요구)
 - `README.md`: 전체 현행화 (`run.sh` 반영, 커맨드 표, 다중 기기 처리 내용 추가)
 - `devicemanager`: `find_package(sdbus-c++)` + C++20으로 재빌드하여 `DeviceInfo` struct 불일치 해결
 
@@ -242,15 +242,15 @@ struct ExposeInfo {
 - 실기기 테스트: 기기명 없는 발화 SUCCESS, 기기명 있는 발화 NOT_FOUND → friendly name 설정 필요 확인
 
 **세션 5 종료 시점 요약 (2026-03-07)**
-- `NLUAgent.h`: `NLUIntent` enum, `NLUEntity`, `NLUResult` 구조체 추가
-- `NLUAgent.cpp`: `AnalyzeText()` 룰 기반 한국어/영어 키워드 매칭 구현
-- `NLUAgent.cpp`: `ExecuteAction()` 기기 조회 → endpoint → expose → `SetState()` 전체 파이프라인 구현
-- `CMakeLists.txt`: `/opt/jivi-test` → `/opt/jivi`, `find_package(shared_core CONFIG REQUIRED)` 방식으로 전환
+- `JiviAgent.h`: `NLUIntent` enum, `NLUEntity`, `NLUResult` 구조체 추가
+- `JiviAgent.cpp`: `AnalyzeText()` 룰 기반 한국어/영어 키워드 매칭 구현
+- `JiviAgent.cpp`: `ExecuteAction()` 기기 조회 → endpoint → expose → `SetState()` 전체 파이프라인 구현
+- `CMakeLists.txt`: `/opt/jivi-test` → `/opt/jivi`, `find_package(jivi_core CONFIG REQUIRED)` 방식으로 전환
 - `dbus_defs.h` → `result_code.h` (`core::ResultCode`) 로 교체
 
 **세션 4 종료 시점 요약 (2026-02-21)**
-- `NLUAgent.h`: 생성자 매개변수, 멤버 변수명, 기본값 초기화, 함수 목록 검수 완료
-- `NLUAgent.cpp`: 원본 구조 복원 + `DeviceManagerClient` 기반으로 재작성, 함수별 주석 추가
+- `JiviAgent.h`: 생성자 매개변수, 멤버 변수명, 기본값 초기화, 함수 목록 검수 완료
+- `JiviAgent.cpp`: 원본 구조 복원 + `DeviceManagerClient` 기반으로 재작성, 함수별 주석 추가
 - `GetDeviceIdPathList()`: 실제 D-Bus API(`GetDeviceIdPathList`) 기준으로 정정 (name → path)
 - `.gitignore` 정비
 
@@ -262,7 +262,7 @@ struct ExposeInfo {
 - 서비스 실행: `./scripts/run.sh`
 - 테스트 실행: `./scripts/run.sh test`
 - 테스트 (Python): `./python/test_parse.py`
-- shared-core 설치 경로: `/opt/jivi` (구: `/opt/jivi-test`)
-- DBus 서비스명: `com.jivi.NLUAgent` / `com.jivi.DeviceManager`
-- shared-core 브랜치: `main` (항상 최신 커밋 확인)
-- C++ 표준: **C++20** (shared-core sdbus-c++ 요구사항)
+- jivi-core 설치 경로: `/opt/jivi` (구: `/opt/jivi-test`)
+- DBus 서비스명: `com.jivi.JiviAgent` / `com.jivi.DeviceManager`
+- jivi-core 브랜치: `main` (항상 최신 커밋 확인)
+- C++ 표준: **C++20** (jivi-core sdbus-c++ 요구사항)

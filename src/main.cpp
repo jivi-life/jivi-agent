@@ -1,16 +1,16 @@
 #include <memory>
 #include <signal.h>
 #include <csignal>
-#include "util/log.h"
-#include "NLUAgentService.h"
+#include "jivi_core/common/util/log.h"
+#include "JiviAgentService.h"
 
-static std::unique_ptr<com::jivi::NLUAgentService> g_nlu_service;
+static std::unique_ptr<com::jivi::JiviAgentService> g_nlu_service;
 
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
 
-    LOG("Starting NLUAgent...");
+    LOG("Starting JiviAgent...");
 
     sigset_t mask;
     sigemptyset(&mask);
@@ -18,9 +18,9 @@ int main(int argc, char* argv[]) {
     sigprocmask(SIG_BLOCK, &mask, nullptr);
 
     try {
-        g_nlu_service = std::make_unique<com::jivi::NLUAgentService>();
+        g_nlu_service = std::make_unique<com::jivi::JiviAgentService>();
 
-        LOG("NLUAgent 실행 중... (Ctrl+C로 종료)");
+        LOG("JiviAgent 실행 중... (Ctrl+C로 종료)");
 
         int sig;
         sigwait(&mask, &sig);
@@ -28,12 +28,12 @@ int main(int argc, char* argv[]) {
             LOG("Ctrl+C 감지됨. 프로그램을 종료합니다...");
         }
     } catch (const std::exception& e) {
-        ERROR("NLUAgent 시작 실패: %s", e.what());
+        ERROR("JiviAgent 시작 실패: %s", e.what());
         return 1;
     }
 
-    LOG("NLUAgent 종료 중...");
+    LOG("JiviAgent 종료 중...");
     g_nlu_service.reset();
-    LOG("NLUAgent 종료 완료");
+    LOG("JiviAgent 종료 완료");
     return 0;
 }

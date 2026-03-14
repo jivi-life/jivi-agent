@@ -3,12 +3,12 @@
 #include <iostream>
 #include <string>
 #include <vector>
-#include "util/log.h"
+#include "jivi_core/common/util/log.h"
 #include "DeviceManagerClient.h"
 #include "DeviceClient.h"
 #include "EndpointClient.h"
 #include "ControllerClient.h"
-#include "NLUAgent.h"
+#include "JiviAgent.h"
 
 // ─── 결과 코드 → 텍스트 ───────────────────────────────────────────────────────
 
@@ -162,7 +162,7 @@ static void RunRename(dm_client::DeviceManagerClient& dmClient) {
 
 // ─── 테스트 케이스 실행 ───────────────────────────────────────────────────────
 
-static void RunTest(NLUAgent& agent, const std::string& text) {
+static void RunTest(JiviAgent& agent, const std::string& text) {
     std::cout << "\n[TEST] 입력: \"" << text << "\"\n";
     int32_t rc = agent.ProcessSTT(text);
     std::cout << "       결과: " << rc << " (" << ResultStr(rc) << ")\n";
@@ -171,7 +171,7 @@ static void RunTest(NLUAgent& agent, const std::string& text) {
 // ─── main ─────────────────────────────────────────────────────────────────────
 
 int main() {
-    std::cout << "=== NLU Agent 테스트 ===\n\n";
+    std::cout << "=== Jivi Agent 테스트 ===\n\n";
 
     // DeviceManager 연결
     dm_client::DeviceManagerClient dmClient;
@@ -183,13 +183,13 @@ int main() {
     }
     std::cout << "[OK] DeviceManager 연결 성공\n";
 
-    // NLUAgent 초기화
-    NLUAgent agent(&dmClient);
+    // JiviAgent 초기화
+    JiviAgent agent(&dmClient);
     if (!agent.Initialize()) {
-        std::cerr << "[ERROR] NLUAgent 초기화 실패\n";
+        std::cerr << "[ERROR] JiviAgent 초기화 실패\n";
         return 1;
     }
-    std::cout << "[OK] NLUAgent 초기화 성공\n";
+    std::cout << "[OK] JiviAgent 초기화 성공\n";
 
     // ── 자동 테스트 케이스 ──────────────────────────────────────────────────
 

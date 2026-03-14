@@ -5,10 +5,10 @@
 #include <optional>
 #include <string>
 #include <vector>
-#include "util/log.h"
-#include "result_code.h"
-#include "DeviceManagerClient.h"
-#include "client/devicemanager/dm_types.h"
+#include "jivi_core/common/util/log.h"
+#include "jivi_core/common/result_code.h"
+#include "jivi_core/client/devicemanager/DeviceManagerClient.h"
+#include "jivi_core/common/client/devicemanager/dm_types.h"
 
 // ─── NLU 분석 결과 타입 ───────────────────────────────────────────────────────
 
@@ -35,11 +35,11 @@ struct NLUResult {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-class NLUAgent
+class JiviAgent
 {
 public:
-    explicit NLUAgent(dm_client::DeviceManagerClient* deviceManagerClient);
-    ~NLUAgent();
+    explicit JiviAgent(dm_client::DeviceManagerClient* deviceManagerClient);
+    ~JiviAgent();
 
     bool Initialize();
     void Shutdown();

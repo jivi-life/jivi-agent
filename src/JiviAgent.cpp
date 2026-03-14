@@ -1,4 +1,4 @@
-#include "NLUAgent.h"
+#include "JiviAgent.h"
 #include "DeviceClient.h"
 #include "EndpointClient.h"
 
@@ -82,38 +82,38 @@ NLUIntent DetectIntent(const std::string& lowerText, std::string& matchedKeyword
 
 } // namespace
 
-// ─── NLUAgent ─────────────────────────────────────────────────────────────────
+// ─── JiviAgent ─────────────────────────────────────────────────────────────────
 
-NLUAgent::NLUAgent(dm_client::DeviceManagerClient* deviceManagerClient)
+JiviAgent::JiviAgent(dm_client::DeviceManagerClient* deviceManagerClient)
     : _initialized(false)
     , _deviceManagerClient(deviceManagerClient)
 {
-    LOG("NLUAgent constructor called");
+    LOG("JiviAgent constructor called");
 }
 
-NLUAgent::~NLUAgent() {
+JiviAgent::~JiviAgent() {
     Shutdown();
-    LOG("NLUAgent destructor called");
+    LOG("JiviAgent destructor called");
 }
 
-bool NLUAgent::Initialize() {
+bool JiviAgent::Initialize() {
     if (_initialized) {
-        LOG("NLUAgent already initialized");
+        LOG("JiviAgent already initialized");
         return true;
     }
 
-    LOG("Initializing NLUAgent...");
+    LOG("Initializing JiviAgent...");
     InitializeNLUEngine();
 
     _initialized = true;
-    LOG("NLUAgent initialized successfully");
+    LOG("JiviAgent initialized successfully");
     DumpDeviceInfo();
 
     return true;
 }
 
 // 기기/endpoint/expose 전체 정보 출력 (C++ D-Bus client 검증용)
-void NLUAgent::DumpDeviceInfo() {
+void JiviAgent::DumpDeviceInfo() {
     if (!_deviceManagerClient) return;
 
     auto devices = _deviceManagerClient->GetDevices();
@@ -147,15 +147,15 @@ void NLUAgent::DumpDeviceInfo() {
     LOG("=== DumpDeviceInfo end ===");
 }
 
-void NLUAgent::Shutdown() {
+void JiviAgent::Shutdown() {
     if (!_initialized) return;
-    LOG("Shutting down NLUAgent...");
+    LOG("Shutting down JiviAgent...");
     _initialized = false;
-    LOG("NLUAgent shutdown completed");
+    LOG("JiviAgent shutdown completed");
 }
 
 // STT 결과 텍스트 수신 → NLU 분석 → 기기 제어 (D-Bus 메서드 핸들러)
-int32_t NLUAgent::ProcessSTT(const std::string& text) {
+int32_t JiviAgent::ProcessSTT(const std::string& text) {
     // Whisper STT 출력 앞뒤 공백 제거
     auto trimmed = text;
     auto start = trimmed.find_first_not_of(" \t\r\n");
@@ -165,7 +165,7 @@ int32_t NLUAgent::ProcessSTT(const std::string& text) {
     LOG("Processing utterance: '%s'", trimmed.c_str());
 
     if (!_initialized) {
-        ERROR("NLUAgent not initialized");
+        ERROR("JiviAgent not initialized");
         return static_cast<int32_t>(core::ResultCode::INVALID_STATE);
     }
 
@@ -186,7 +186,7 @@ int32_t NLUAgent::ProcessSTT(const std::string& text) {
 
 // ─── NLU 엔진 ─────────────────────────────────────────────────────────────────
 
-void NLUAgent::InitializeNLUEngine() {
+void JiviAgent::InitializeNLUEngine() {
     // TODO: 외부 NLU 엔진(ML 모델 등) 초기화 로직
     LOG("NLU engine ready (rule-based)");
 }
@@ -194,7 +194,7 @@ void NLUAgent::InitializeNLUEngine() {
 // 룰 기반 intent/entity 추출:
 //   1. 키워드 테이블로 intent 탐지
 //   2. 매칭된 키워드를 제거한 나머지 텍스트 → device name 후보
-NLUResult NLUAgent::AnalyzeText(const std::string& text) {
+NLUResult JiviAgent::AnalyzeText(const std::string& text) {
     NLUResult result;
     const std::string lowerText = ToLower(text);
 
@@ -226,7 +226,7 @@ NLUResult NLUAgent::AnalyzeText(const std::string& text) {
 // ─── 기기 제어 ────────────────────────────────────────────────────────────────
 
 // NLUResult → expose 매핑 → EndpointClient::SetState() 호출
-int32_t NLUAgent::ExecuteAction(const NLUResult& nluResult) {
+int32_t JiviAgent::ExecuteAction(const NLUResult& nluResult) {
     if (!_deviceManagerClient) {
         ERROR("DeviceManagerClient not available");
         return static_cast<int32_t>(core::ResultCode::INVALID_STATE);
@@ -354,7 +354,7 @@ int32_t NLUAgent::ExecuteAction(const NLUResult& nluResult) {
 
 // 기기 이름 후보(nameQuery)로 DeviceClient 목록 탐색 (부분 일치, 대소문자 무시)
 // 반환값: 매칭된 기기 목록 (0=없음 / 1=유일 / 2+=중복)
-std::vector<std::shared_ptr<dm_client::DeviceClient>> NLUAgent::FindDevicesByName(
+std::vector<std::shared_ptr<dm_client::DeviceClient>> JiviAgent::FindDevicesByName(
     const std::map<std::string, std::shared_ptr<dm_client::DeviceClient>>& devices,
     const std::string& nameQuery)
 {
