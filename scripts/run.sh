@@ -9,27 +9,27 @@ MODE="${1:-service}"
 
 case "$MODE" in
     service)
-        BIN_PATH="${BUILD_DIR}/bin/nlu-agent"
+        BIN_PATH="${BUILD_DIR}/bin/jivi-agent"
         if [ ! -f "$BIN_PATH" ]; then
-            echo "❌ nlu-agent not found. Please build first: ./scripts/build.sh"
+            echo "❌ jivi-agent not found. Please build first: ./scripts/build.sh"
             exit 1
         fi
-        echo "🚀 Running nlu-agent..."
+        echo "🚀 Running jivi-agent..."
         LD_LIBRARY_PATH=/opt/jivi/lib "$BIN_PATH"
         ;;
     test)
-        BIN_PATH="${BUILD_DIR}/bin/test-nlu"
+        BIN_PATH="${BUILD_DIR}/bin/test-jivi-agent"
         if [ ! -f "$BIN_PATH" ]; then
-            echo "❌ test-nlu not found. Please build first: ./scripts/build.sh"
+            echo "❌ test-jivi-agent not found. Please build first: ./scripts/build.sh"
             exit 1
         fi
-        echo "🧪 Running test-nlu..."
+        echo "🧪 Running test-jivi-agent..."
         LD_LIBRARY_PATH=/opt/jivi/lib "$BIN_PATH"
         ;;
     *)
         echo "Usage: $0 [service|test]"
-        echo "  service  : nlu-agent 서비스 실행 (기본값)"
-        echo "  test     : test-nlu 대화형 테스트 실행"
+        echo "  service  : jivi-agent 서비스 실행 (기본값)"
+        echo "  test     : test-jivi-agent 대화형 테스트 실행"
         exit 1
         ;;
 esac

@@ -27,4 +27,4 @@ if [ $? -ne 0 ]; then
 fi
 
 echo "Build completed successfully!"
-echo "Executable location: $BUILD_DIR/bin/nlu-agent"
+echo "Executable location: $BUILD_DIR/bin/jivi-agent"

@@ -1,4 +1,4 @@
-# nlu-agent
+# jivi-agent
 
 사용자 음성인식(STT) 결과 텍스트를 수신하여 NLU 분석을 수행하고, 적절한 기기 제어 액션을 실행하는 에이전트 서비스입니다.
 
@@ -7,9 +7,9 @@
 ## 아키텍처
 
 ```
-STT 서비스  ──(TranscriptionResult 시그널)──▶  NLUAgentService
+STT 서비스  ──(TranscriptionResult 시그널)──▶  JiviAgentService
                                                     │
-                                              NLUAgent::ProcessSTT()
+                                              JiviAgent::ProcessSTT()
                                                     │
                                     ┌───────────────┴───────────────┐
                               AnalyzeText()                   ExecuteAction()
@@ -26,19 +26,19 @@ STT 서비스  ──(TranscriptionResult 시그널)──▶  NLUAgentService
 
 | 레포 | 역할 | 비고 |
 |------|------|------|
-| `shared-core` | 공통 D-Bus 클라이언트 라이브러리 | `dm_types.h`, `DeviceManagerClient`, `EndpointClient` 등 |
+| `jivi-core` | 공통 D-Bus 클라이언트 라이브러리 | `dm_types.h`, `DeviceManagerClient`, `EndpointClient` 등 |
 | `devicemanager` | 기기 제어 D-Bus 서비스 | `com.jivi.DeviceManager` |
 | `jivi-stt` | 음성인식 D-Bus 서비스 | `com.jivi.STT` |
-| `nlu-agent` | 본 레포. STT 수신 → NLU → 기기 제어 | `com.jivi.NLUAgent` |
+| `jivi-agent` | 본 레포. STT 수신 → NLU → 기기 제어 | `com.jivi.JiviAgent` |
 
-> **주의**: shared-core 인터페이스 변경 시 nlu-agent도 함께 수정해야 합니다.
-> 세션 시작 전 `cd ~/gits/shared-core && git log --oneline -5` 로 최신 커밋 확인 필수.
+> **주의**: jivi-core 인터페이스 변경 시 jivi-agent도 함께 수정해야 합니다.
+> 세션 시작 전 `cd ~/gits/jivi-core && git log --oneline -5` 로 최신 커밋 확인 필수.
 
 ---
 
 ## 핵심 클래스 역할
 
-### NLUAgent
+### JiviAgent
 발화 텍스트를 분석하고 기기를 제어하는 **순수 비즈니스 로직** 클래스.
 외부 의존성은 생성자에서 주입받은 `DeviceManagerClient*` 하나뿐이며, 독립적으로 테스트 가능합니다.
 
@@ -49,14 +49,14 @@ STT 서비스  ──(TranscriptionResult 시그널)──▶  NLUAgentService
 | `ExecuteAction(result)` | `NLUResult` 기반으로 기기 탐색 → endpoint → `SetState()` 호출 |
 | `FindDeviceByName(...)` | `DeviceInfo.name` 부분 일치로 기기 탐색, 단일 기기 폴백 지원 |
 
-### NLUAgentService
+### JiviAgentService
 `DeviceManagerClient`와 `STTClient`를 **소유하고 조립**하는 최상위 클래스.
 `main.cpp`에서 단 하나 생성되며, STT 시그널과 NLUAgent를 연결하는 진입점 역할을 합니다.
 
 | 책임 | 내용 |
 |------|------|
 | 연결 관리 | DM/STT D-Bus 연결·해제 |
-| 시그널 연결 | `STTClient::SetOnTranscriptionResult` → `NLUAgent::ProcessSTT` |
+| 시그널 연결 | `STTClient::SetOnTranscriptionResult` → `JiviAgent::ProcessSTT` |
 | 라이프사이클 | 생성자에서 초기화, 소멸자에서 정리 |
 
 ---
@@ -64,14 +64,14 @@ STT 서비스  ──(TranscriptionResult 시그널)──▶  NLUAgentService
 ## 프로젝트 구조
 
 ```
-nlu-agent/
+jivi-agent/
 ├── src/
 │   ├── main.cpp                    진입점 (SIGINT 대기 루프)
-│   ├── NLUAgent.h/cpp              NLU 핵심 클래스 (비즈니스 로직)
+│   ├── JiviAgent.h/cpp              NLU 핵심 클래스 (비즈니스 로직)
 │   │                               - NLUIntent / NLUEntity / NLUResult 구조체
 │   │                               - AnalyzeText()   : 룰 기반 intent/entity 추출
 │   │                               - ExecuteAction() : 기기 조회 → SetState() 호출
-│   └── NLUAgentService.h/cpp       최상위 조립 클래스
+│   └── JiviAgentService.h/cpp       최상위 조립 클래스
 │                                   - DeviceManagerClient + STTClient 소유
 │                                   - STT TranscriptionResult → ProcessSTT() 연결
 ├── test/
@@ -82,7 +82,7 @@ nlu-agent/
 │   ├── test_parse.py
 │   └── device/
 └── scripts/
-    ├── build.sh                    전체 빌드 (nlu-agent + test-nlu)
+    ├── build.sh                    전체 빌드 (jivi-agent + test-jivi-agent)
     └── run.sh                      실행 스크립트 (service / test 모드)
 ```
 
@@ -90,20 +90,20 @@ nlu-agent/
 
 ## 의존성
 
-- `shared-core` 설치 경로: `/opt/jivi`
-  - `libshared_core_client_devicemanager.so`
-  - `libshared_core_client_stt.so`
-  - 헤더: `/opt/jivi/include/shared_core/`
+- `jivi-core` 설치 경로: `/opt/jivi`
+  - `libjivi_core_client_devicemanager.so`
+  - `libjivi_core_client_voiceinputservice.so`
+  - 헤더: `/opt/jivi/include/jivi_core/`
 - `sdbus-c++` (`/opt/jivi`, **C++20** 필요)
 
-> **주의**: shared-core와 devicemanager는 반드시 `/opt/jivi` 기준 **동일 버전** sdbus-c++로 빌드해야 합니다.
+> **주의**: jivi-core와 devicemanager는 반드시 `/opt/jivi` 기준 **동일 버전** sdbus-c++로 빌드해야 합니다.
 
 ---
 
 ## 빌드 및 실행
 
 ```bash
-# 빌드 (nlu-agent + test-nlu 전체)
+# 빌드 (jivi-agent + test-jivi-agent 전체)
 ./scripts/build.sh
 
 # 서비스 실행
@@ -117,10 +117,10 @@ nlu-agent/
 
 | 모드 | 명령어 | 설명 |
 |------|--------|------|
-| `service` (기본값) | `./scripts/run.sh` | nlu-agent 서비스 실행 |
-| `test` | `./scripts/run.sh test` | test-nlu 대화형 테스트 실행 |
+| `service` (기본값) | `./scripts/run.sh` | jivi-agent 서비스 실행 |
+| `test` | `./scripts/run.sh test` | test-jivi-agent 대화형 테스트 실행 |
 
-### test-nlu 대화형 커맨드
+### test-jivi-agent 대화형 커맨드
 
 | 입력 | 동작 |
 |------|------|
@@ -177,7 +177,7 @@ nlu-agent/
 
 ---
 
-## 핵심 타입 (shared-core)
+## 핵심 타입 (jivi-core)
 
 ```cpp
 // dm_types.h
@@ -186,7 +186,7 @@ dm_client::EndpointInfo  // endpointId, name, exposes[]
 dm_client::ExposeInfo    // type, property, access(R=0x01/W=0x02/S=0x04), attributes
 dm_client::StateMap      // map<string, variant<bool, int32_t, double, string>>
 
-// NLUAgent.h
+// JiviAgent.h
 NLUIntent   // UNKNOWN / TURN_ON / TURN_OFF / TURN_TOGGLE / SET_VALUE / QUERY_STATE
 NLUEntity   // deviceName, property, value(optional)
 NLUResult   // intent, entity, confidence
@@ -206,7 +206,7 @@ NLUResult   // intent, entity, confidence
 
 ### 최근 변경 사항 (세션 7, 2026-03-08)
 - **다중 기기 처리**: `FindDevicesByName()` → 매칭 기기가 2개 이상이면 `MISSING_ARGUMENT(104)` 반환 + 후보 목록 로그
-- **페어링 커맨드**: `test-nlu` 대화형 모드에 `p` 추가 → Zigbee `StartPairing/StopPairing` (카운트다운 실시간 출력)
-- **빌드 환경**: C++20 표준 통일 (`nlu-agent`, `devicemanager` 모두)
+- **페어링 커맨드**: `test-jivi-agent` 대화형 모드에 `p` 추가 → Zigbee `StartPairing/StopPairing` (카운트다운 실시간 출력)
+- **빌드 환경**: C++20 표준 통일 (`jivi-agent`, `devicemanager` 모두)
 
 자세한 내용 → [`TODO.md`](./TODO.md)

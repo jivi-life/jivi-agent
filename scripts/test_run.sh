@@ -7,7 +7,7 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 echo "Project root: $PROJECT_ROOT"
 
 # 실행 파일 경로
-EXECUTABLE="$PROJECT_ROOT/build/bin/nlu-agent"
+EXECUTABLE="$PROJECT_ROOT/build/bin/jivi-agent"
 
 # 실행 파일이 존재하는지 확인
 if [ ! -f "$EXECUTABLE" ]; then
@@ -22,44 +22,44 @@ if [ ! -x "$EXECUTABLE" ]; then
     chmod +x "$EXECUTABLE"
 fi
 
-echo "Starting NLU Agent in background..."
+echo "Starting Jivi Agent in background..."
 "$EXECUTABLE" &
-NLU_AGENT_PID=$!
+JIVI_AGENT_PID=$!
 
-# NLU Agent가 시작될 때까지 잠시 대기
-echo "Waiting for NLU Agent to start..."
+# Jivi Agent가 시작될 때까지 잠시 대기
+echo "Waiting for Jivi Agent to start..."
 sleep 3
 
-# NLU Agent가 실행 중인지 확인
-if ! kill -0 $NLU_AGENT_PID 2>/dev/null; then
-    echo "Error: NLU Agent failed to start"
+# Jivi Agent가 실행 중인지 확인
+if ! kill -0 $JIVI_AGENT_PID 2>/dev/null; then
+    echo "Error: Jivi Agent failed to start"
     exit 1
 fi
 
-echo "NLU Agent started successfully (PID: $NLU_AGENT_PID)"
+echo "Jivi Agent started successfully (PID: $JIVI_AGENT_PID)"
 echo ""
 
 # DBus 테스트 클라이언트
-echo "Testing NLU Agent DBus interface..."
+echo "Testing Jivi Agent DBus interface..."
 echo ""
 
 # ProcessUtterance 메서드 호출 테스트
 echo "Calling ProcessUtterance with test text..."
 dbus-send --session \
-    --dest=com.jivi.NLUAgent \
+    --dest=com.jivi.JiviAgent \
     --type=method_call \
     --print-reply \
-    /com/jivi/NLUAgent \
-    com.jivi.NLUAgent.Method.ProcessUtterance \
+    /com/jivi/JiviAgent \
+    com.jivi.JiviAgent.Method.ProcessUtterance \
     string:"안녕하세요, 거실 불을 켜주세요"
 
 echo ""
 echo "Test completed!"
 
-# NLU Agent 종료
-echo "Stopping NLU Agent..."
-kill $NLU_AGENT_PID 2>/dev/null
+# Jivi Agent 종료
+echo "Stopping Jivi Agent..."
+kill $JIVI_AGENT_PID 2>/dev/null
 
 # 프로세스가 완전히 종료될 때까지 대기
-wait $NLU_AGENT_PID 2>/dev/null
-echo "NLU Agent stopped."
+wait $JIVI_AGENT_PID 2>/dev/null
+echo "Jivi Agent stopped."
