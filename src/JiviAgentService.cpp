@@ -4,35 +4,46 @@
 namespace com {
 namespace jivi {
 
-JiviAgentService::JiviAgentService()
-{
-    // 1. DeviceManager 연결 → 기기 목록 로드
-    _dmClient.Connect();
+JiviAgentService::JiviAgentService() {
+    // MainAgent에 주입할 의존성
+    // 서비스 포인터를 값으로 주입 — 레퍼런스 전달 금지 (생성자 종료 후 dangling)
+    AgentDependencies deps;
+    deps.dmClient  = &_dmClient;
+    deps.asClient  = &_asClient;
+    deps.llmClient = &_llmClient;
 
-    // 2. JiviAgent 초기화 (DeviceManagerClient 주입)
-    _jiviAgent = std::make_unique<JiviAgent>(&_dmClient);
-    if (!_jiviAgent->Initialize()) {
-        _dmClient.Disconnect();
-        throw std::runtime_error("JiviAgent initialization failed");
+    // MainAgent 생성 (내부에서 D-Bus Connect 호출)
+    _mainAgent = std::make_unique<MainAgent>(deps);
+    if (!_mainAgent->Initialize()) {
+        throw std::runtime_error("MainAgent initialization failed");
     }
 
-    // 3. STT 시그널 콜백 등록 → TranscriptionResult 수신 시 NLU 처리
+    // STT 결과를 별도 스레드에서 처리
+    // D-Bus 이벤트 루프 스레드에서 직접 LLM을 호출하면 DeviceQueryTool의 D-Bus 응답 대기 중
+    // 이벤트 루프가 막혀 데드락이 발생한다 → detach로 분리
     _voiceInputServiceClient.SetOnTranscriptionResult([this](const std::string& text) {
-        LOG("[STT] TranscriptionResult -> ProcessSTT: %s", text.c_str());
-        _jiviAgent->ProcessSTT(text);
+        LOG("[STT] \"%s\"", text.c_str());
+        std::thread([this, text]() {
+            try {
+                std::string result = _mainAgent->ProcessSTT(text);
+                if (!result.empty()) {
+                    LOG("[TTS] \"%s\"", result.c_str());
+                    // TODO: TTS 서비스 연결
+                }
+            } catch (const std::exception& e) {
+                ERROR("[Agent] 처리 중 예외 발생: %s", e.what());
+            } catch (...) {
+                ERROR("[Agent] 알 수 없는 예외 발생");
+            }
+        }).detach();
     });
 
-    // 4. STT D-Bus 구독 시작 (이후 시그널은 백그라운드 스레드에서 수신)
     _voiceInputServiceClient.Connect();
 }
 
-JiviAgentService::~JiviAgentService()
-{
-    if (_jiviAgent) {
-        _jiviAgent->Shutdown();
-    }
+JiviAgentService::~JiviAgentService() {
     _voiceInputServiceClient.Disconnect();
-    _dmClient.Disconnect();
+    if (_mainAgent) _mainAgent->Shutdown();
 }
 
 }} // namespaces

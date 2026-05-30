@@ -1,9 +1,13 @@
 #pragma once
 
 #include <memory>
+#include <thread>
 #include "jivi_core/client/devicemanager/DeviceManagerClient.h"
+#include "jivi_core/client/automationservice/AutomationServiceClient.h"
 #include "jivi_core/client/voiceinputservice/VoiceInputServiceClient.h"
-#include "JiviAgent.h"
+#include "agent/llm/LLMClient.h"
+#include "agent/AgentDependencies.h"
+#include "agent/MainAgent.h"
 
 namespace com {
 namespace jivi {
@@ -13,13 +17,12 @@ public:
     JiviAgentService();
     ~JiviAgentService();
 
-    JiviAgent* getNLUAgent() { return _jiviAgent.get(); }
-    const JiviAgent* getNLUAgent() const { return _jiviAgent.get(); }
-
 private:
-    dm_client::DeviceManagerClient _dmClient;
+    dm_client::DeviceManagerClient              _dmClient;
+    as_client::AutomationServiceClient          _asClient;
+    LLMClient                                   _llmClient;
     voiceinputservice_client::VoiceInputServiceClient _voiceInputServiceClient;
-    std::unique_ptr<JiviAgent> _jiviAgent;
+    std::unique_ptr<MainAgent>                  _mainAgent;
 };
 
 }} // namespaces
