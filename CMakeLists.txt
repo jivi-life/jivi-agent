@@ -12,13 +12,14 @@ find_package(jivi_core CONFIG REQUIRED)
 
 set(SOURCES
     src/main.cpp
-    src/JiviAgent.cpp
     src/JiviAgentService.cpp
+    src/AgentLoop.cpp
 )
 
 set(HEADERS
-    src/JiviAgent.h
     src/JiviAgentService.h
+    src/ServiceConfig.h
+    src/AgentLoop.h
 )
 
 add_executable(jivi-agent ${SOURCES} ${HEADERS})
@@ -30,7 +31,8 @@ target_include_directories(jivi-agent PRIVATE
 
 target_link_libraries(jivi-agent PRIVATE
     jivi_core::jivi_core_client_devicemanager
-    jivi_core::jivi_core_client_voiceinputservice
+    jivi_core::jivi_core_client_automationservice
+    jivi_core::jivi_core_client_inferenceservice
 )
 
 set_target_properties(jivi-agent PROPERTIES
@@ -38,22 +40,3 @@ set_target_properties(jivi-agent PROPERTIES
 )
 
 install(TARGETS jivi-agent DESTINATION bin)
-
-# ── 테스트 바이너리 ────────────────────────────────────────────────────────────
-add_executable(test-jivi-agent
-    test/test_nlu.cpp
-    src/JiviAgent.cpp
-)
-
-target_include_directories(test-jivi-agent PRIVATE
-    ${CMAKE_SOURCE_DIR}/src
-    ${JIVI_PREFIX}/include
-)
-
-target_link_libraries(test-jivi-agent PRIVATE
-    jivi_core::jivi_core_client_devicemanager
-)
-
-set_target_properties(test-jivi-agent PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
-)
