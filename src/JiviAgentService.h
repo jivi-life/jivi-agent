@@ -13,8 +13,8 @@ public:
     JiviAgentService();
     ~JiviAgentService();
 
-    JiviAgent* getNLUAgent() { return _jiviAgent.get(); }
-    const JiviAgent* getNLUAgent() const { return _jiviAgent.get(); }
+    JiviAgent* getJiviAgent() { return _jiviAgent.get(); }
+    const JiviAgent* getJiviAgent() const { return _jiviAgent.get(); }
 
 private:
     dm_client::DeviceManagerClient _dmClient;

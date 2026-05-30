@@ -7,7 +7,7 @@
 ## 아키텍처
 
 ```
-STT 서비스  ──(TranscriptionResult 시그널)──▶  JiviAgentService
+VoiceInputService ──(TranscriptionResult 시그널)──▶  JiviAgentService
                                                     │
                                               JiviAgent::ProcessSTT()
                                                     │
@@ -27,8 +27,10 @@ STT 서비스  ──(TranscriptionResult 시그널)──▶  JiviAgentService
 | 레포 | 역할 | 비고 |
 |------|------|------|
 | `jivi-core` | 공통 D-Bus 클라이언트 라이브러리 | `dm_types.h`, `DeviceManagerClient`, `EndpointClient` 등 |
-| `devicemanager` | 기기 제어 D-Bus 서비스 | `com.jivi.DeviceManager` |
-| `jivi-stt` | 음성인식 D-Bus 서비스 | `com.jivi.STT` |
+| `device-manager` | 기기 제어 D-Bus 서비스 | `com.jivi.DeviceManager` |
+| `voice-input-service` | 음성인식 D-Bus 서비스 | `com.jivi.VoiceInputService` |
+| `automation-service` | 자동화 규칙 D-Bus 서비스 | `com.jivi.AutomationService` |
+| `inference-service` | LLM 추론 D-Bus 서비스 | `com.jivi.InferenceService` |
 | `jivi-agent` | 본 레포. STT 수신 → NLU → 기기 제어 | `com.jivi.JiviAgent` |
 
 > **주의**: jivi-core 인터페이스 변경 시 jivi-agent도 함께 수정해야 합니다.
@@ -50,13 +52,13 @@ STT 서비스  ──(TranscriptionResult 시그널)──▶  JiviAgentService
 | `FindDeviceByName(...)` | `DeviceInfo.name` 부분 일치로 기기 탐색, 단일 기기 폴백 지원 |
 
 ### JiviAgentService
-`DeviceManagerClient`와 `STTClient`를 **소유하고 조립**하는 최상위 클래스.
-`main.cpp`에서 단 하나 생성되며, STT 시그널과 NLUAgent를 연결하는 진입점 역할을 합니다.
+`DeviceManagerClient`와 `VoiceInputServiceClient`를 **소유하고 조립**하는 최상위 클래스.
+`main.cpp`에서 단 하나 생성되며, VoiceInputService 시그널과 JiviAgent를 연결하는 진입점 역할을 합니다.
 
 | 책임 | 내용 |
 |------|------|
-| 연결 관리 | DM/STT D-Bus 연결·해제 |
-| 시그널 연결 | `STTClient::SetOnTranscriptionResult` → `JiviAgent::ProcessSTT` |
+| 연결 관리 | DM/VoiceInputService D-Bus 연결·해제 |
+| 시그널 연결 | `VoiceInputServiceClient::SetOnTranscriptionResult` → `JiviAgent::ProcessSTT` |
 | 라이프사이클 | 생성자에서 초기화, 소멸자에서 정리 |
 
 ---
@@ -72,18 +74,19 @@ jivi-agent/
 │   │                               - AnalyzeText()   : 룰 기반 intent/entity 추출
 │   │                               - ExecuteAction() : 기기 조회 → SetState() 호출
 │   └── JiviAgentService.h/cpp       최상위 조립 클래스
-│                                   - DeviceManagerClient + STTClient 소유
-│                                   - STT TranscriptionResult → ProcessSTT() 연결
+│                                   - DeviceManagerClient + VoiceInputServiceClient 소유
+│                                   - VoiceInputService TranscriptionResult → ProcessSTT() 연결
 ├── test/
 │   └── test_nlu.cpp                독립 테스트 바이너리 (자동/대화형)
-│                                   커맨드: q=종료 / r=기기 이름 변경 / i=기기 정보 출력
+│                                   커맨드: q=종료 / r=기기 이름 변경 / i=기기 정보 출력 / p=페어링
 ├── python/                         D-Bus API 검증용 Python 스크립트 (참고용)
 │   ├── dbus_client.py
 │   ├── test_parse.py
 │   └── device/
 └── scripts/
     ├── build.sh                    전체 빌드 (jivi-agent + test-jivi-agent)
-    └── run.sh                      실행 스크립트 (service / test 모드)
+    ├── run.sh                      실행 스크립트 (service / test 모드)
+    └── test_run.sh                 테스트 전용 실행 스크립트
 ```
 
 ---
@@ -170,9 +173,10 @@ jivi-agent/
 | `/com/jivi/DeviceManager/Device/{id}` | `...Device` | `GetInfo()`, `GetEndpointIdPathList()`, `SetDeviceName()` |
 | `/com/jivi/DeviceManager/Device/{id}/{epId}` | `...Endpoint` | `GetInfo()`, `GetState()`, `SetState(a{sv})` |
 
-### STT (사용)
+### VoiceInputService (사용)
 
-- 서비스명: `com.jivi.STT`
+- 서비스명: `com.jivi.VoiceInputService`
+- 경로: `/com/jivi/VoiceInputService`
 - 시그널: `TranscriptionResult(text: string)`
 
 ---

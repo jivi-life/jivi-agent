@@ -31,7 +31,10 @@ Jivi-Agent 개선
 | 레포 | 경로 | 역할 |
 |------|------|------|
 | `jivi-core` | `~/gits/jivi-core` | 공통 D-Bus 클라이언트 라이브러리 |
-| `devicemanager` | `~/gits/devicemanager` | 기기 제어 D-Bus 서비스 (실행 중이어야 함) |
+| `device-manager` | `~/gits/device-manager` | 기기 제어 D-Bus 서비스 (실행 중이어야 함) |
+| `voice-input-service` | `~/gits/voice-input-service` | 음성인식 D-Bus 서비스 (`com.jivi.VoiceInputService`) |
+| `automation-service` | `~/gits/automation-service` | 자동화 규칙 D-Bus 서비스 |
+| `inference-service` | `~/gits/inference-service` | LLM 추론 D-Bus 서비스 |
 | `jivi-agent` | `~/gits/jivi-agent` | 본 프로젝트 |
 
 ### jivi-core 주요 파일
@@ -39,14 +42,22 @@ Jivi-Agent 개선
 ```
 jivi-core/
 ├── common/
-│   ├── dbus_defs.h                   dbus::ResultCode 공통 에러코드
+│   ├── result_code.h                 core::ResultCode 공통 에러코드
 │   ├── util/log.h                    LOG / WARN / ERROR 매크로
 │   └── client/devicemanager/
 │       └── dm_types.h                DeviceInfo, EndpointInfo, ExposeInfo, StateMap
-└── client/devicemanager/
-    ├── DeviceManagerClient.h/cpp     GetDevices(), GetDevice(), 시그널 콜백
-    ├── DeviceClient.h/cpp            GetInfo(), GetEndpoints(), GetEndpoint()
-    └── EndpointClient.h/cpp          GetInfo(), GetState(), SetState(StateMap), 시그널 콜백
+└── client/
+    ├── devicemanager/
+    │   ├── DeviceManagerClient.h/cpp     GetDevices(), GetDevice(), 시그널 콜백
+    │   ├── DeviceClient.h/cpp            GetInfo(), GetEndpoints(), GetEndpoint()
+    │   ├── EndpointClient.h/cpp          GetInfo(), GetState(), SetState(StateMap), 시그널 콜백
+    │   └── ControllerClient.h/cpp        StartPairing(), StopPairing()
+    ├── voiceinputservice/
+    │   └── VoiceInputServiceClient.h/cpp SetOnTranscriptionResult() 시그널 구독
+    ├── automationservice/
+    │   └── AutomationServiceClient.h/cpp
+    └── inferenceservice/
+        └── InferenceServiceClient.h/cpp
 ```
 
 ### jivi-core 수정이 필요한 경우
