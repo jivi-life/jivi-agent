@@ -14,9 +14,8 @@ namespace {
 constexpr int kMaxToolIterations = 8;
 
 const char* kSystemPrompt =
-    "You are Jivi, a smart-home assistant. Use the provided tools to inspect and "
-    "control devices and automation rules. Call a tool when you need live data or "
-    "to perform an action; otherwise answer directly.";
+    "당신은 Jivi, 스마트홈 비서입니다. 제공된 도구를 사용하여 사용자 요청을 수행하세요."
+    "실시간 데이터가 필요하거나 동작을 수행해야 할 때는 도구를 호출하고, 그렇지 않으면 직접 답변하세요.";
 
 } // namespace
 
@@ -29,6 +28,7 @@ void RunAgentLoop(JiviAgentService& service) {
     }
 
     const nlohmann::json& tools = service.tools();
+    std::cout << "[agent] system prompt:\n" << kSystemPrompt << "\n\n";
     std::cout << "[agent] tool-calling loop ready (" << tools.size()
               << " tools). Enter text, or quit/exit to stop.\n";
 
