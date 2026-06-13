@@ -1,49 +1,95 @@
 #include "JiviAgentService.h"
 #include "jivi_core/common/util/log.h"
+#include <stdexcept>
 
-namespace com {
-namespace jivi {
+namespace jivi::agent {
 
-JiviAgentService::JiviAgentService() {
-    // MainAgent에 주입할 의존성
-    // 서비스 포인터를 값으로 주입 — 레퍼런스 전달 금지 (생성자 종료 후 dangling)
-    AgentDependencies deps;
-    deps.dmClient  = &_dmClient;
-    deps.asClient  = &_asClient;
-    deps.llmClient = &_llmClient;
+JiviAgentService::JiviAgentService(ServiceConfig config)
+    : _config(std::move(config))
+    , _dm(_config.deviceManagerHost, _config.deviceManagerPort)
+    , _as(_config.automationHost, _config.automationPort)
+    , _inference(_config.inferenceHost, _config.inferencePort)
+{
+    LOG("Connecting DeviceManager at %s:%d", _config.deviceManagerHost.c_str(), _config.deviceManagerPort);
+    _dm.Connect();
 
-    // MainAgent 생성 (내부에서 D-Bus Connect 호출)
-    _mainAgent = std::make_unique<MainAgent>(deps);
-    if (!_mainAgent->Initialize()) {
-        throw std::runtime_error("MainAgent initialization failed");
+    LOG("Connecting AutomationService at %s:%d", _config.automationHost.c_str(), _config.automationPort);
+    _as.Connect();
+
+    try {
+        LOG("Connecting InferenceService at %s:%d", _config.inferenceHost.c_str(), _config.inferencePort);
+        _inference.Connect();
+        _inferenceReady = true;
+    } catch (const std::exception& e) {
+        WARN("InferenceService connect failed (REPL will be skipped): %s", e.what());
+        _inferenceReady = false;
     }
 
-    // STT 결과를 별도 스레드에서 처리
-    // D-Bus 이벤트 루프 스레드에서 직접 LLM을 호출하면 DeviceQueryTool의 D-Bus 응답 대기 중
-    // 이벤트 루프가 막혀 데드락이 발생한다 → detach로 분리
-    _voiceInputServiceClient.SetOnTranscriptionResult([this](const std::string& text) {
-        LOG("[STT] \"%s\"", text.c_str());
-        std::thread([this, text]() {
-            try {
-                std::string result = _mainAgent->ProcessSTT(text);
-                if (!result.empty()) {
-                    LOG("[TTS] \"%s\"", result.c_str());
-                    // TODO: TTS 서비스 연결
-                }
-            } catch (const std::exception& e) {
-                ERROR("[Agent] 처리 중 예외 발생: %s", e.what());
-            } catch (...) {
-                ERROR("[Agent] 알 수 없는 예외 발생");
-            }
-        }).detach();
-    });
-
-    _voiceInputServiceClient.Connect();
+    registerCallbacks();
+    buildToolRouter();
 }
 
 JiviAgentService::~JiviAgentService() {
-    _voiceInputServiceClient.Disconnect();
-    if (_mainAgent) _mainAgent->Shutdown();
+    if (_inferenceReady) {
+        _inference.Disconnect();
+    }
+    _as.Disconnect();
+    _dm.Disconnect();
 }
 
-}} // namespaces
+void JiviAgentService::registerCallbacks() {
+    _dm.SetOnDeviceAdded([](const std::string& deviceId) {
+        LOG("Device added: %s", deviceId.c_str());
+    });
+    _dm.SetOnDeviceRemoved([](const std::string& deviceId) {
+        LOG("Device removed: %s", deviceId.c_str());
+    });
+    _dm.SetOnStateChanged([](const std::string& deviceId, const std::string& endpointId,
+                              const nlohmann::json& /*state*/) {
+        LOG("State changed: device=%s endpoint=%s", deviceId.c_str(), endpointId.c_str());
+    });
+
+    _as.SetOnRuleAdded([](const std::string& txId, const jivi::model::Rule& rule) {
+        LOG("Rule added: tx=%s id=%d name='%s'", txId.c_str(), rule.rule_id, rule.name.c_str());
+    });
+    _as.SetOnRuleUpdated([](const std::string& txId, const jivi::model::Rule& rule) {
+        LOG("Rule updated: tx=%s id=%d name='%s'", txId.c_str(), rule.rule_id, rule.name.c_str());
+    });
+    _as.SetOnRuleDeleted([](const std::string& txId, int32_t ruleId) {
+        LOG("Rule deleted: tx=%s id=%d", txId.c_str(), ruleId);
+    });
+    _as.SetOnRuleExecuted([](int32_t ruleId, const std::string& info) {
+        LOG("Rule executed: id=%d info=%s", ruleId, info.c_str());
+    });
+
+    // InferenceServiceClient는 동기 Infer()만 제공한다.
+    // 비동기 콜백(SetOnInferenceCompleted 등)은 제거됨.
+}
+
+void JiviAgentService::buildToolRouter() {
+    jivi::service::IToolHandler* providers[] = { &_dm, &_as };
+    for (auto* provider : providers) {
+        for (const auto& tool : provider->GetToolList()) {
+            std::string name = tool.at("function").at("name").get<std::string>();
+            if (_toolRouter.count(name)) {
+                WARN("Duplicate tool name '%s' — keeping first provider", name.c_str());
+                continue;
+            }
+            _toolRouter[name] = provider;
+            _tools.push_back(tool);
+        }
+    }
+    LOG("Tool router ready: %zu tools", _toolRouter.size());
+}
+
+nlohmann::json JiviAgentService::callTool(const std::string& name, const nlohmann::json& args) {
+    LOG("[flow] callTool: %s args=%s", name.c_str(), args.dump().c_str());
+    auto it = _toolRouter.find(name);
+    if (it == _toolRouter.end())
+        throw std::runtime_error("unknown tool: " + name);
+    nlohmann::json result = it->second->CallTool(name, args);
+    LOG("[flow] callTool done: %s", result.dump().c_str());
+    return result;
+}
+
+} // namespace jivi::agent
