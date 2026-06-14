@@ -1,268 +1,79 @@
-# Jivi-Agent 개선 작업 TODO
+# jivi-agent TODO
 
-> 이 파일은 작업 진행 상황을 세션 간에 유지하기 위한 WBS/TODO 관리 파일입니다.
-> 작업 완료 시 `[x]`, 진행 중이면 `[~]`, 미시작이면 `[ ]`로 표시합니다.
-> 마지막 업데이트: 2026-03-08 (세션 7 - 다중 기기 처리, 페어링 커맨드 추가)
+브랜치: `feature/multi-agent-architecture` (2-http-rest-api 머지, 커밋 780fcac)
+아키텍처: [`docs/agent_architecture_design.md`](docs/agent_architecture_design.md)
+마지막 업데이트: 2026-06-14
 
----
-
-## 현재 브랜치: `feature/parsingExpose`
+> 작업은 **구현 → 검증** 순. 검증 기준(`verify:`)을 통과해야 항목을 닫는다.
 
 ---
 
-## 전체 구조 요약
+## 현재 상태
 
-```
-Jivi-Agent 개선
-├── 0. 기기 정보 파싱 인프라 [완료 - Python 검증 / C++ 구조 전환 완료]
-├── 1. NLU 분석 엔진 연동
-├── 2. 기기 제어 액션 실행
-├── 3. DBus 시그널 핸들러 구현
-├── 4. 설정/환경 관리
-└── 5. 테스트 및 검증
-```
+새 jivi-core(HTTP REST + IToolHandler) 기반 **단일 AgentLoop** 구현으로 전환 완료.
+툴은 서비스 클라이언트가 `GetToolList()`/`CallTool()`로 제공(현재 17개), 추론은 원격 Jetson REST.
 
----
-
-## [필수 선행 지식] 관련 레포 구조
-
-> 세션 시작 시 반드시 확인. jivi-agent는 아래 레포에 의존합니다.
-
-| 레포 | 경로 | 역할 |
-|------|------|------|
-| `jivi-core` | `~/gits/jivi-core` | 공통 D-Bus 클라이언트 라이브러리 |
-| `devicemanager` | `~/gits/devicemanager` | 기기 제어 D-Bus 서비스 (실행 중이어야 함) |
-| `jivi-agent` | `~/gits/jivi-agent` | 본 프로젝트 |
-
-### jivi-core 주요 파일
-
-```
-jivi-core/
-├── common/
-│   ├── dbus_defs.h                   dbus::ResultCode 공통 에러코드
-│   ├── util/log.h                    LOG / WARN / ERROR 매크로
-│   └── client/devicemanager/
-│       └── dm_types.h                DeviceInfo, EndpointInfo, ExposeInfo, StateMap
-└── client/devicemanager/
-    ├── DeviceManagerClient.h/cpp     GetDevices(), GetDevice(), 시그널 콜백
-    ├── DeviceClient.h/cpp            GetInfo(), GetEndpoints(), GetEndpoint()
-    └── EndpointClient.h/cpp          GetInfo(), GetState(), SetState(StateMap), 시그널 콜백
-```
-
-### jivi-core 수정이 필요한 경우
-- `dm_types.h`의 구조체 필드 추가/변경 필요 시
-- 새로운 D-Bus 메서드/시그널 클라이언트 래퍼 추가 필요 시
-- 빌드 후 `/opt/jivi`에 재설치 필요
-
-### [중요] jivi-core API 변경 이력 (세션마다 확인)
-
-| 변경 시점 | 내용 |
-|-----------|------|
-| ~세션4 이전 | 설치 경로 `/opt/jivi-test`, 수동 `target_link_libraries`, `dbus::ResultCode` |
-| 세션5 (2026-03-07) | 설치 경로 **`/opt/jivi`**, `find_package(jivi_core CONFIG REQUIRED)` + `jivi_core::client_*` 타깃 방식으로 전환, `dbus_defs.h` 삭제 → **`result_code.h` (`core::ResultCode`)** 사용 |
-
-> **세션 시작 시 반드시**: `cd ~/gits/jivi-core && git log --oneline -5` 로 최신 커밋 확인 후 작업할 것.
+### 완료 (2026-06-13)
+- [x] 의존성 전체 최신화 — jivi-core 빌드+설치(`/opt/jivi`), device-manager·automation-service 재빌드 + systemd 재시작
+- [x] 아키텍처 전환 — 구 멀티에이전트(MainAgent/sub-agent/ITool/LLMClient) 폐기, 2-http-rest-api 구현 머지
+- [x] **end-to-end 기능테스트** — 17개 툴 로드 + Jetson REST 추론 + 한국어 응답 (인사말 케이스, tool_calls=0)
+- [x] 설계문서 현행화 (`docs/agent_architecture_design.md`)
 
 ---
 
-## [중요] D-Bus API 구조 (실제 테스트로 검증 완료)
+## 남은 작업
 
-| 경로 | 인터페이스 | 메서드 | 반환 타입 |
-|------|-----------|--------|----------|
-| `/com/jivi/DeviceManager` | `com.jivi.DeviceManager` | `GetDeviceIdPathList()` | `a{ss}` |
-| `/com/jivi/DeviceManager/Device/{id}` | `com.jivi.DeviceManager.Device` | `GetInfo()` | `(ssssssssbbbbast)` |
-| `/com/jivi/DeviceManager/Device/{id}` | `com.jivi.DeviceManager.Device` | `GetEndpointIdPathList()` | `a{ss}` |
-| `/com/jivi/DeviceManager/Device/{id}/{epId}` | `com.jivi.DeviceManager.Endpoint` | `GetInfo()` | `(ssssa(ssssia{sv}))` |
-| `/com/jivi/DeviceManager/Device/{id}/{epId}` | `com.jivi.DeviceManager.Endpoint` | `GetState()` | `(ssa{sv}uy)` |
-| `/com/jivi/DeviceManager/Device/{id}/{epId}` | `com.jivi.DeviceManager.Endpoint` | `SetState(a{sv})` | `i` (ResultCode) |
-| `/com/jivi/DeviceManager/Controller/{type}` | `com.jivi.DeviceManager.Controller` | `StartPairing(i)`, `StopPairing()` | `i` (ResultCode) |
+### 트랙 0 — Orchestrator 라우팅 검증 (최우선)
+방향 전환: 단일 17툴 루프의 툴선택 대신, **오케스트레이터-서브 구조**(소희 확정)의 전제인
+**orchestrator 라우팅(발화 → 하위 에이전트 분류) 정확도**를 먼저 측정한다. 하위 에이전트는 미구현 →
+라우팅 단계만 떼어 본다. (멀티턴은 이번 범위 제외)
 
-> `GetInfo()` 반환은 JSON이 아닌 **native D-Bus struct**임. (세션 2~3에서 확인)
-> `DeviceInfo` 구조체 필드: 세션 7 기준 `(ssssssssbbbbast)` — `online(b)`, `locationId(t)` 포함. devicemanager도 **C++20** 으로 재빌드 필요.
+5개 라우팅 라벨: `DEVICE_INFO`(조회) · `DEVICE_CONTROL`(제어·관리·페어링) · `AUTOMATION`(규칙) ·
+`PUBLIC`(외부데이터: 날씨·공휴일) · `DIRECT_ANSWER`(인사·상식, orchestrator 직접).
+
+**완료 (2026-06-13)**
+- [x] 측정 인프라 구축 (`test/`): `routing_cases.json`(200케이스: DEVICE_INFO 51·DEVICE_CONTROL 55·AUTOMATION 51·PUBLIC 22·DIRECT_ANSWER 21),
+  `prompts.py`(3 변형 zero_shot/with_examples/with_boundaries, 출력 `{label,reason}` 고정),
+  `run_routing_eval.py`(측정 → results/ JSON + reports/ HTML, 정본 `routing_report.html`). 참고 label은 LLM에 미전달, 채점용.
+- [x] **thinking 모델 이슈 해결** — `gemma-4-E2B`는 reasoning 모델. `chat_template_kwargs.enable_thinking=false`
+  안 주면 content 비고 잘림. off=약 2s/깔끔, on=약 11s. 라우팅은 off 채택. ([[llm-server-reference]])
+- [x] 균형 10개 스모크 — 3 변형 모두 10/10 (쉬운 대표 케이스)
+
+**완료 (2026-06-14)**
+- [x] **전체 200개 측정 실행** — 3변형 × 200 = 600콜 (gemma-4-E2B, measured 01:10:43).
+  정확도: zero_shot 94.0% · with_examples 95.0% · with_boundaries 95.5%. 결과 정본 `test/routing_report.html`.
+- [x] 평가셋 정리·커밋 (`22303bc`) — results/(JSON 이력)·reports/(HTML 이력)는 .gitignore, 정본만 커밋. `ask.py`는 평가와 분리(미커밋).
+- [x] **다음 단계 결정** — 라우팅 정확도 충분(94~95.5%)으로 판단 → 오케스트레이터-서브 C++ 구현 진행 결정.
+  라우팅 프롬프트는 잠정 `with_examples`(95.0%) 채택. 목표 설계: [`docs/agent_architecture_design.md`](docs/agent_architecture_design.md) §10.
+
+**다음 세션**
+- [ ] 참고 label 검토·수정 — 리포트 보며 내가 단 라벨이 틀린 칸 교정 후 재집계
+- [ ] 최적 system prompt 변형 확정 — 잠정 `with_examples`. label 검토 후 `with_boundaries`(95.5%)와 재비교해 최종 고정
+- [ ] (후순위) thinking on/off 정확도 비교 축 추가 검토
+
+### 트랙 A — 실기기 동작 검증
+- [ ] 실제 제어 시나리오 — "거실 불 켜줘" 등 → `list_devices`→`set_endpoint_state` 호출 + 실기기 반영
+  - verify: on/off · 위치/이름 지정 · 다중 기기 각 1회 이상 성공, 제어 불가 시 거짓 성공 응답 없음
+- [ ] 자동화 시나리오 — "매일 7시에 거실 불 켜줘" → `create_rule` 호출 + 규칙 등록 확인
+  - verify: list→create→list(반영)→delete→list(제거) 전 과정 성공
+
+### 트랙 B — 입출력 연동
+- [ ] STT 입력 어댑터 — 현재 stdin REPL. VoiceInputService → 텍스트를 AgentLoop에 주입
+  - verify: 음성/STT 텍스트가 AgentLoop 입력으로 전달되어 처리
+- [ ] TTS 출력 — 최종 텍스트 응답을 음성 출력으로 전달
+  - verify: 처리 결과가 TTS로 1회 재생
 
 ---
 
-## [중요] Endpoint expose 구조 및 access 비트 플래그
+## 참고 / 실행
 
-### ExposeInfo 필드 (dm_types.h 기준)
-```cpp
-struct ExposeInfo {
-    string type;        // "binary" | "numeric" | "enum" | "composite"
-    string property;    // "state", "child_lock", "countdown" ...
-    string label;
-    string description;
-    int32_t access;     // 비트 플래그
-    map<string, StateValue> attributes;
-    // binary:  "value_on", "value_off", "value_toggle"
-    // numeric: "unit", "value_min", "value_max", "value_step"
-    // enum:    "values" (comma-separated string)
-};
+```bash
+./scripts/build.sh        # jivi-core 선행 빌드+설치(/opt/jivi) 필요
+systemctl --user restart devicemanager.service automationservice.service   # 새 HTTP 바이너리 반영
+INFERENCE_SERVICE_HOST=jivi-life.com LD_LIBRARY_PATH=/opt/jivi/lib ./build/bin/jivi-agent
+# > 프롬프트에 발화 입력, quit으로 종료
 ```
 
-### access 비트 플래그
-- `access & 0x01` → 읽기 가능 (R)
-- `access & 0x02` → 쓰기 가능 (W) ← NLU 제어 대상 여부 판단
-- `access & 0x04` → 구독 가능 (S, StateChanged 시그널)
-
-### Smart Plug (0x70b3d52b6005b65d) 검증 데이터
-
-**`_global` 엔드포인트 (제어/모니터링):**
-
-| property | type | access | 역할 |
-|----------|------|--------|------|
-| `state` | binary | 7 (RWS) | 켜기/끄기 (ON/OFF/TOGGLE) |
-| `child_lock` | binary | 3 (RW) | 물리 버튼 잠금 (LOCK/UNLOCK) |
-| `countdown` | numeric | 3 (RW) | 자동 꺼짐 타이머 (0~43200s) |
-| `power_outage_memory` | enum | 7 (RWS) | 정전 후 복구 동작 (on/off/restore) |
-| `current` | numeric | 1 (R) | 전류 모니터링 (A) |
-| `power` | numeric | 1 (R) | 소비 전력 (W) |
-| `voltage` | numeric | 1 (R) | 전압 (V) |
-| `energy` | numeric | 1 (R) | 누적 전력량 (kWh) |
-| `linkquality` | numeric | 1 (R) | Zigbee 신호 강도 (diagnostic) |
-
-**`_config` 엔드포인트 (보정/설정값, NLU 제어 비권장):**
-- `indicator_mode` (enum, access=7): LED 표시등 모드
-- `*_calibration`, `*_precision` (numeric, access=2): 센서 보정값
-
----
-
-## 0. 기기 정보 파싱 인프라
-
-### Python 검증 (완료)
-
-- [x] `pydbus` 기반 `DbusClient` 구현
-- [x] `DeviceInfo.from_dbus(tuple)` - D-Bus struct → dataclass
-- [x] `EndpointInfo.from_dbus(tuple)` - expose struct `(ssssia{sv})` 파싱
-- [x] `ExposeItem` - binary/numeric/enum 파싱
-- [x] `test_parse.py` - 기기 상태/exposes 출력 스크립트 (실동작 검증 완료)
-
-### C++ 전환 (완료)
-
-- [x] `JiviAgent` 생성자를 `dm_client::DeviceManagerClient*` 매개변수로 변경
-- [x] `JiviAgentService`에서 `DeviceManagerClient` 연결 후 `JiviAgent`에 주입
-- [x] 구 `DBusClient` (GLib 기반) 의존성 제거
-- [x] `GetDeviceIdPathList()` 구현 - `GetDevices()` → `GetObjectPath()` (deviceId → D-Bus 경로)
-- [x] `JiviAgent.h/cpp` 코드 정비 - 함수 구조/주석/변수명 검수 완료
-- [x] `.gitignore` 정비 - `__pycache__`, `*.pyc`, `compile_commands.json` 추가
-
-### 후순위
-
-- [ ] composite expose 파싱 (Light `level_config` 등)
-- [ ] container flatten (Fan: `type:"fan"` → features 펼치기) - C++ 미구현
-
----
-
-## 1. NLU 분석 엔진 연동
-
-- [x] NLU 엔진 방식 결정 → 룰 기반으로 확정 (ML 모델 연동은 후순위)
-- [x] `AnalyzeText()` 구현 (`src/JiviAgent.cpp`)
-  - 키워드 테이블 기반 intent 탐지, 키워드 제거 후 나머지 → deviceName 추출
-- [x] 한국어/영어 키워드 매칭 (`켜줘`, `꺼`, `on`, `off`, `토글` 등)
-- [x] `NLUResult` 구조체 정의 (`NLUIntent`, `NLUEntity`, `confidence`)
-- [ ] 형태소 분석 기반 고도화 (현재는 단순 substring 매칭)
-
----
-
-## 2. 기기 제어 액션 실행
-
-- [x] `NLUResult` → 제어 대상 expose 매핑 로직 구현
-  - intent=`TURN_ON/OFF/TOGGLE` → `state` binary expose → `SetState({"state": "ON/OFF/TOGGLE"})`
-- [x] `ExecuteAction()` 구현 (`src/JiviAgent.cpp`)
-  - `GetDevices()` → `FindDevicesByName()` → `_global` endpoint → expose access 확인 → `SetState()` 호출
-- [x] `SetState` 결과 코드(`core::ResultCode`) 처리
-- [x] end-to-end 테스트 완료 (실기기 Smart Plug, 2026-03-08)
-  - 기기명 없는 발화(`"켜줘"`, `"꺼"`)는 단일 기기 폴백으로 정상 동작 (SUCCESS)
-  - 기기명 있는 발화(`"플러그 켜줘"`)는 `r` 커맨드로 friendly name 설정 후 정상 동작
-- [x] **다중 기기 처리** (세션 7, 2026-03-08)
-  - `FindDevicesByName()` → `vector` 반환으로 변경
-  - 0개: `NOT_FOUND`, 1개: 정상, 2개+: `MISSING_ARGUMENT(104)` + 후보 목록 로그
-
-> **알려진 이슈**: DeviceManager에 등록된 기기의 `name` 필드가 hex MAC 주소로 기본 설정됨. `test-jivi-agent`의 `r` 커맨드로 friendly name 설정 후 발화 매칭 가능.
-
----
-
-## 3. DBus 시그널 핸들러 구현
-
-> `EndpointClient::SetOnStateChanged()` / `SetOnStateNotify()` 활용
-
-- [ ] `DeviceManagerClient::SetOnDeviceAdded()` 콜백 등록
-- [ ] `DeviceManagerClient::SetOnDeviceRemoved()` 콜백 등록
-- [ ] `EndpointClient::SetOnStateChanged()` - 상태 변경 시 처리
-- [ ] `EndpointClient::SetOnStateNotify()` - 주기적 상태 알림 처리
-- [ ] JiviAgent 시그널 발신 (UtteranceProcessed, ActionExecuted 등) - 설계 필요
-
----
-
-## 4. 설정/환경 관리
-
-- [ ] 설정 파일 형식 결정 (JSON / INI / YAML)
-- [ ] NLU 엔진 설정, DBus 연결 설정, 로그 레벨 설정
-
----
-
-## 5. 테스트 및 검증
-
-- [x] Python `test_parse.py` - Smart Plug 파싱 실동작 확인
-- [x] C++ 빌드 및 `ProcessSTT` 기기 목록 출력 확인
-- [x] C++ D-Bus 클라이언트 검증 - `DumpDeviceInfo()` (2026-03-08)
-  - Device/Endpoint/Expose 전체 파싱 완료 (Smart Plug: `_config` 10개, `_global` 9개 expose)
-  - access 플래그(R/W/S) 정상 확인
-- [x] `ProcessSTT()` end-to-end 테스트 (2026-03-08)
-  - 기기명 없는 발화: SUCCESS (단일 기기 폴백 동작)
-  - 기기명 있는 발화: `r` 커맨드로 이름 설정 후 SUCCESS 확인
-- [x] 엣지 케이스 자동 테스트 - 빈 발화(INVALID_ARGUMENT), 미인식 명령(INVALID_ARGUMENT), 없는 기기(NOT_FOUND) 확인
-- [x] 다중 기기 AMBIGUOUS 케이스 테스트 항목 추가 (자동 테스트 케이스에 반영)
-- [x] 페어링 커맨드 추가 (`p` - `ControllerClient::StartPairing/StopPairing`, 카운트다운 시그널 수신)
-- [ ] 시그널 수신 동작 테스트 (StateNotify, DeviceAdded/Removed)
-- [ ] 다중 기기 환경에서 AMBIGUOUS 케이스 실기기 검증
-
----
-
-## 다음에 시작할 작업
-
-> 세션 시작 시 이 섹션을 먼저 확인하세요.
-
-**현재 다음 작업**: `3. D-Bus 시그널 핸들러 구현`
-- `DeviceManagerClient::SetOnDeviceAdded/Removed()` 콜백 등록
-- `EndpointClient::SetOnStateNotify()` 상태 변경 수신
-- 브랜치: `feature/parsingExpose`
-
-**세션 7 종료 시점 요약 (2026-03-08)**
-- `src/JiviAgent.cpp`: `FindDeviceByName()` → `FindDevicesByName()` (vector 반환)
-  - 0개: NOT_FOUND / 1개: 정상 / 2개+: MISSING_ARGUMENT(104) + 후보 로그
-- `test/test_nlu.cpp`: 페어링 커맨드 추가
-  - `p` / `pairing`: `GetZigbeeController()` → `StartPairing(timeSec)`, 카운트다운 시그널 출력, Enter로 `StopPairing()`
-  - `#include "ControllerClient.h"`, `<atomic>` 추가
-- `CMakeLists.txt`: `CMAKE_CXX_STANDARD 17` → `20` 수정 (jivi-core/sdbus-c++ C++20 요구)
-- `README.md`: 전체 현행화 (`run.sh` 반영, 커맨드 표, 다중 기기 처리 내용 추가)
-- `devicemanager`: `find_package(sdbus-c++)` + C++20으로 재빌드하여 `DeviceInfo` struct 불일치 해결
-
-**세션 6 종료 시점 요약 (2026-03-08)**
-- `test/test_nlu.cpp`: 대화형 모드 커맨드 추가 (`r` / `i`)
-- 실기기 테스트: 기기명 없는 발화 SUCCESS, 기기명 있는 발화 NOT_FOUND → friendly name 설정 필요 확인
-
-**세션 5 종료 시점 요약 (2026-03-07)**
-- `JiviAgent.h`: `NLUIntent` enum, `NLUEntity`, `NLUResult` 구조체 추가
-- `JiviAgent.cpp`: `AnalyzeText()` 룰 기반 한국어/영어 키워드 매칭 구현
-- `JiviAgent.cpp`: `ExecuteAction()` 기기 조회 → endpoint → expose → `SetState()` 전체 파이프라인 구현
-- `CMakeLists.txt`: `/opt/jivi-test` → `/opt/jivi`, `find_package(jivi_core CONFIG REQUIRED)` 방식으로 전환
-- `dbus_defs.h` → `result_code.h` (`core::ResultCode`) 로 교체
-
-**세션 4 종료 시점 요약 (2026-02-21)**
-- `JiviAgent.h`: 생성자 매개변수, 멤버 변수명, 기본값 초기화, 함수 목록 검수 완료
-- `JiviAgent.cpp`: 원본 구조 복원 + `DeviceManagerClient` 기반으로 재작성, 함수별 주석 추가
-- `GetDeviceIdPathList()`: 실제 D-Bus API(`GetDeviceIdPathList`) 기준으로 정정 (name → path)
-- `.gitignore` 정비
-
----
-
-## 참고
-
-- 빌드: `./scripts/build.sh`
-- 서비스 실행: `./scripts/run.sh`
-- 테스트 실행: `./scripts/run.sh test`
-- 테스트 (Python): `./python/test_parse.py`
-- jivi-core 설치 경로: `/opt/jivi` (구: `/opt/jivi-test`)
-- DBus 서비스명: `com.jivi.JiviAgent` / `com.jivi.DeviceManager`
-- jivi-core 브랜치: `main` (항상 최신 커밋 확인)
-- C++ 표준: **C++20** (jivi-core sdbus-c++ 요구사항)
+- **주의**: systemctl --user가 옛 바이너리를 물고 있을 수 있음 → 코드 빌드 후 반드시 재시작.
+- `test/ask.py` — Jetson LLM 직접 질의 CLI (단발/대화형, 모델명 자동감지).
+- 빌드/의존성 가이드: `~/gits/agent_docs/build-guide.md`
