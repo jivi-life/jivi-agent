@@ -75,5 +75,5 @@ INFERENCE_SERVICE_HOST=jivi-life.com LD_LIBRARY_PATH=/opt/jivi/lib ./build/bin/j
 ```
 
 - **주의**: systemctl --user가 옛 바이너리를 물고 있을 수 있음 → 코드 빌드 후 반드시 재시작.
-- `test/ask.py` — Jetson LLM 직접 질의 디버깅 유틸 (모델명 자동감지).
+- `test/ask.py` — Jetson LLM 직접 질의 CLI (단발/대화형, 모델명 자동감지).
 - 빌드/의존성 가이드: `~/gits/agent_docs/build-guide.md`
