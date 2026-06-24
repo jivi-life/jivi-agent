@@ -5,6 +5,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_DIR="${ROOT_DIR}/build"
 
+# 원격 inference(LLM) 서버 기본값. 외부에서 env를 주면 그 값이 우선된다.
+: "${INFERENCE_SERVICE_HOST:=jivi-life.com}"
+: "${INFERENCE_SERVICE_PORT:=8094}"
+export INFERENCE_SERVICE_HOST INFERENCE_SERVICE_PORT
+
 MODE="${1:-service}"
 
 case "$MODE" in

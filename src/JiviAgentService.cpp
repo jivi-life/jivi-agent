@@ -1,6 +1,5 @@
 #include "JiviAgentService.h"
 #include "jivi_core/common/util/log.h"
-#include <stdexcept>
 
 namespace jivi::agent {
 
@@ -26,7 +25,6 @@ JiviAgentService::JiviAgentService(ServiceConfig config)
     }
 
     registerCallbacks();
-    buildToolRouter();
 }
 
 JiviAgentService::~JiviAgentService() {
@@ -63,34 +61,6 @@ void JiviAgentService::registerCallbacks() {
 
     // InferenceServiceClient는 동기 Infer()만 제공한다.
     // 비동기 콜백(SetOnInferenceCompleted 등)은 제거됨.
-}
-
-void JiviAgentService::buildToolRouter() {
-    jivi::service::IToolHandler* providers[] = { &_dm, &_as };
-    for (auto* provider : providers) {
-        for (const auto& tool : provider->GetToolList()) {
-            std::string name = tool.at("function").at("name").get<std::string>();
-            if (_toolRouter.count(name)) {
-                WARN("Duplicate tool name '%s' — keeping first provider", name.c_str());
-                continue;
-            }
-            _toolRouter[name] = provider;
-            _tools.push_back(tool);
-        }
-    }
-    LOG("Tool router ready: %zu tools", _toolRouter.size());
-}
-
-nlohmann::json JiviAgentService::callTool(const std::string& name, const nlohmann::json& args) {
-    LOG("[flow] callTool: %s args=%s", name.c_str(), args.dump().c_str());
-    auto it = _toolRouter.find(name);
-    if (it == _toolRouter.end())
-        throw std::runtime_error("unknown tool: " + name);
-    auto result = it->second->CallTool(name, args);
-    if (!result)
-        throw std::runtime_error(result.error().message);
-    LOG("[flow] callTool done: %s", result->dump().c_str());
-    return *result;
 }
 
 } // namespace jivi::agent

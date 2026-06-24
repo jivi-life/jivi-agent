@@ -2,7 +2,7 @@
 #include <memory>
 #include "jivi_core/common/util/log.h"
 #include "JiviAgentService.h"
-#include "AgentLoop.h"
+#include "agent/Orchestrator.h"
 
 int main(int argc, char* argv[]) {
     (void)argc;
@@ -13,10 +13,14 @@ int main(int argc, char* argv[]) {
     try {
         auto service = std::make_unique<jivi::agent::JiviAgentService>();
 
-        for (const auto& t : service->tools())
-            LOG("  tool: %s", t.at("function").at("name").get<std::string>().c_str());
+        if (!service->isInferenceReady()) {
+            std::cerr << "[agent] Inference not available — start llama-server and restart jivi-agent.\n";
+            return 1;
+        }
 
-        jivi::agent::RunAgentLoop(*service);
+        jivi::agent::Orchestrator orchestrator(
+            service->inference(), service->deviceManager(), service->publicTools());
+        orchestrator.RunRepl();
     } catch (const std::exception& e) {
         ERROR("JiviAgent failed: %s", e.what());
         return 1;
