@@ -44,9 +44,8 @@ void JiviAgentService::registerCallbacks() {
     _dm.SetOnDeviceRemoved([](const std::string& deviceId) {
         LOG("Device removed: %s", deviceId.c_str());
     });
-    _dm.SetOnStateChanged([](const std::string& deviceId, const std::string& endpointId,
-                              const nlohmann::json& /*state*/) {
-        LOG("State changed: device=%s endpoint=%s", deviceId.c_str(), endpointId.c_str());
+    _dm.SetOnStateChanged([](const std::string& deviceId, const nlohmann::json& /*state*/) {
+        LOG("State changed: device=%s", deviceId.c_str());
     });
 
     _as.SetOnRuleAdded([](const std::string& txId, const jivi::model::Rule& rule) {
@@ -87,9 +86,11 @@ nlohmann::json JiviAgentService::callTool(const std::string& name, const nlohman
     auto it = _toolRouter.find(name);
     if (it == _toolRouter.end())
         throw std::runtime_error("unknown tool: " + name);
-    nlohmann::json result = it->second->CallTool(name, args);
-    LOG("[flow] callTool done: %s", result.dump().c_str());
-    return result;
+    auto result = it->second->CallTool(name, args);
+    if (!result)
+        throw std::runtime_error(result.error().message);
+    LOG("[flow] callTool done: %s", result->dump().c_str());
+    return *result;
 }
 
 } // namespace jivi::agent
